@@ -1,0 +1,1027 @@
+<!--%%HEAD%%-->
+<style>
+html { --top: 46px; }   /* Standard; der Wert aus dem Formular (:root) hat Vorrang */
+html, body { margin: 0; padding: 0; background: rgb(240,240,240); height: 100%; }
+body { overflow: auto; }
+.ev {
+    font-family: 'Poppins', Arial, sans-serif; color: #54575A; background: rgb(240,240,240);
+    padding: max(14px, var(--top)) 18px 8px; box-sizing: border-box; font-size: 13px; line-height: 1.35;
+    display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 600px;
+    user-select: none; -webkit-user-select: none;
+}
+.ev * { box-sizing: border-box; font-family: inherit; }
+.ev svg text, .kc-pop svg text { font-family: 'Poppins', Arial, sans-serif; }
+
+/* Kopf */
+.ev-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.ev-title { font-size: 24px; font-weight: 700; white-space: nowrap; }
+.ev-info { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ev-right { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ev-stand { font-size: 12px; margin-right: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ev-pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ev-pill.good  { background: #dcfce7; color: #166534; }
+.ev-pill.muted { background: #e2e8f0; color: #54575A; }
+.ev-pill.warn  { background: #fef3c7; color: #92400e; }
+.ev-pill.blue  { background: #dbeafe; color: #1d4ed8; }
+.ev-pill.bad   { background: #fee2e2; color: #b91c1c; }
+.ev-live { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #16a34a; margin-right: 6px; box-shadow: 0 0 0 3px rgba(22,163,74,.18); }
+.ev-pill.muted .ev-live { background: #94a3b8; box-shadow: none; }
+
+/* Raster */
+.ev-grid { flex: 1; min-height: 0; display: grid; gap: 12px;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-rows: auto minmax(0, 1fr) minmax(210px, .72fr);
+    grid-template-areas: "flow temp" "flow peak" "price price"; }
+#k-flow { grid-area: flow; min-height: 380px; } #k-temp { grid-area: temp; } #k-peak { grid-area: peak; } #k-price { grid-area: price; }
+@media (max-width: 1100px) {
+    .ev { height: auto; }
+    .ev-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-template-areas: "flow flow" "temp peak" "price price"; }
+    #k-flow { height: 480px; } #k-price { height: 270px; }
+}
+@media (max-width: 640px) {
+    .ev-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "temp" "flow" "peak" "price"; }
+    #k-flow { height: 440px; }
+}
+
+/* Karten */
+.ev-card { position: relative; background: #fff; border: 1px solid #e1e8f0; border-radius: 14px; padding: 14px 16px;
+    box-shadow: 0 2px 8px rgba(15,23,42,.035); min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.ev-card.klick { cursor: pointer; }
+.ev-card:focus { outline: none; }
+.ev-card:focus-visible { box-shadow: inset 0 0 0 2px rgba(37,99,235,.45); }
+.ev-card.klick:hover { box-shadow: inset 0 0 0 2px rgba(37,99,235,.28), 0 2px 8px rgba(15,23,42,.035); background: #fbfdff; }
+.ev-h { font-size: 13px; font-weight: 700; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; white-space: nowrap; }
+.ev-h > span { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.ev-zoom { font-weight: 400; opacity: .55; margin-left: 6px; }
+.ev-label { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-big { font-size: 46px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ev-big small { font-size: 20px; font-weight: 600; margin-left: 6px; }
+.ev-hostline { font-size: 12px; margin-top: 8px; padding: 5px 9px; background: #f8fafc; border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.ev-hostline b { font-weight: 600; }
+.ev-sbar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: #e2e8f0; }
+.ev-sbar div { height: 100%; border-radius: 999px; transition: width .4s ease; }
+.ev-pair { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; margin-top: auto; padding-top: 12px; }
+.ev-pair > div { border-top: 1px solid #e2e8f0; padding-top: 6px; min-width: 0; }
+.ev-pair .ev-when { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.ev-num { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-num small { font-size: 11px; font-weight: 600; margin-left: 4px; }
+.ev-rows { display: flex; flex-direction: column; gap: 2px; overflow: auto; min-height: 0; }
+.ev-row { display: grid; grid-template-columns: minmax(0, 92px) minmax(0, 1fr) 54px; align-items: center; gap: 8px; font-size: 12px;
+    font-variant-numeric: tabular-nums; padding: 5px 6px; border-radius: 8px; cursor: pointer; }
+.ev-row:hover { background: #eef4fb; }
+.ev-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-row b { font-weight: 600; text-align: right; white-space: nowrap; }
+.ev-box { position: relative; flex: 1; min-height: 0; }
+.ev-box > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ev-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; background: #f8fafc; border-radius: 10px; }
+.ev-mm { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.ev-mm b { font-weight: 600; font-size: 12px; background: #f8fafc; border-radius: 999px; padding: 2px 10px; font-variant-numeric: tabular-nums; }
+.ev-mm b.dn { color: #166534; background: #f0fdf4; } .ev-mm b.up { color: #b91c1c; background: #fef2f2; }
+.ev-foot { font-size: 11px; }
+
+/* Energiefluss: Kacheln wie die übrigen Kennzahl-Kacheln */
+#flow-box { overflow: visible; }
+.ev-tile { position: absolute; transform: translate(-50%, -50%); background: #f8fafc; border: 1px solid #e1e8f0; border-radius: 12px;
+    padding: 8px 12px 9px; cursor: pointer; z-index: 2; display: flex; flex-direction: column; gap: 1px; transition: background .15s, box-shadow .15s; }
+.ev-tile.key { background: #eef4fb; border-color: #dbe7f5; }
+.ev-tile:hover, .ev-tile:focus-visible { background: #fbfdff; box-shadow: inset 0 0 0 2px rgba(37,99,235,.28); outline: none; }
+.ev-tile:focus { outline: none; }
+.ev-t-top { display: flex; align-items: center; gap: 7px; font-size: 12px; min-width: 0; }
+.ev-t-top svg { flex: none; width: 20px; height: 20px; }
+.ev-t-top .n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-t-top .p { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ev-t-val { font-size: 21px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-t-val small { font-size: 12px; font-weight: 600; margin-left: 4px; }
+.ev-t-sub { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.ev-tile .ev-sbar { height: 6px; margin-top: 6px; }
+.ev-center { position: absolute; transform: translate(-50%, -50%); background: #fff; border: 1px solid #e1e8f0; border-radius: 14px;
+    box-shadow: 0 2px 8px rgba(15,23,42,.05); display: flex; align-items: center; justify-content: center; padding: 8px; z-index: 2; }
+.ev-center img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.ev-center .lbl { font-size: 11.5px; margin-top: 4px; }
+@media (max-width: 640px) { .ev-t-val { font-size: 17px; } .ev-tile { padding: 6px 8px 7px; } .ev-t-top svg { display: none; } }
+
+/* Tooltip (Hauptansicht und Popup) */
+.kc-tip { position: absolute; top: 8px; background: #fff; border: 1px solid #e1e8f0; border-radius: 10px; padding: 8px 12px;
+    box-shadow: 0 8px 24px rgba(15,23,42,.12); font-size: 12px; z-index: 4; pointer-events: none; display: none; color: #54575A; white-space: nowrap; }
+.kc-tip h4 { margin: 0 0 4px; font-size: 13px; }
+.kc-tip div { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kc-tip div span i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.kc-tip div b { font-weight: 600; }
+.kc-vline { position: absolute; width: 1px; background: #2563eb; pointer-events: none; display: none; }
+
+/* Popup */
+.kc-pop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+    padding: calc(var(--top) + 4px) 12px 12px; box-sizing: border-box;
+    font-family: 'Poppins', Arial, sans-serif; color: #54575A; font-size: 14px; line-height: 1.4; }
+.kc-pop[hidden] { display: none; }
+.kc-pop * { box-sizing: border-box; font-family: inherit; }
+.kc-pop-bg { position: fixed; inset: 0; background: rgba(30,41,59,.45); cursor: pointer; }
+.kc-pop-box { position: relative; background: #fff; border-radius: 16px; width: min(1560px, 96vw); max-height: 100%; overflow: auto;
+    padding: 0 24px 22px; box-shadow: 0 20px 60px rgba(15,23,42,.25); }
+.kc-pop-head { display: flex; align-items: center; gap: 12px; flex-wrap: nowrap; position: sticky; top: 0; background: #fff;
+    padding: 16px 0 10px; z-index: 5; border-bottom: 1px solid #edf1f5; margin-bottom: 12px; }
+.kc-pop-head > div:first-child { min-width: 0; flex: 0 1 auto; }
+.kc-pop-title { font-size: 20px; font-weight: 700; }
+.kc-pop-sub { font-size: 13px; }
+.kc-pop-x { margin-left: auto; cursor: pointer; font-size: 24px; line-height: 1; width: 38px; height: 38px; border-radius: 50%;
+    background: #f1f5f9; display: flex; align-items: center; justify-content: center; flex: none; }
+.kc-pop-x:hover { background: #e2e8f0; }
+.kc-rng { display: flex; gap: 6px; margin: 2px 0 10px; align-items: center; flex-wrap: wrap; }
+.kc-rng button { cursor: pointer; border: 0; padding: 5px 14px; border-radius: 999px; background: #f1f5f9; font-size: 13px; font-weight: 600; color: #54575A; }
+.kc-rng button.on { background: #2563eb; color: #fff; }
+.kc-rng button.nav { padding: 5px 11px; }
+.kc-rng button:disabled { opacity: .4; cursor: default; }
+.kc-rng .sep { width: 10px; }
+.kc-rng b { font-size: 13px; font-weight: 600; margin: 0 4px; }
+.kc-rng em { font-style: normal; font-size: 12px; margin-left: 10px; }
+.kc-psec { font-weight: 700; font-size: 15px; margin: 16px 0 4px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.kc-psec span { font-weight: 400; font-size: 12px; }
+.kc-psec .mm { margin-left: auto; display: flex; gap: 6px; }
+.kc-psec .mm b { font-weight: 600; font-size: 12px; background: #f8fafc; border-radius: 999px; padding: 2px 10px; font-variant-numeric: tabular-nums; }
+.kc-pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; }
+.kc-pv { background: #f8fafc; border-radius: 10px; padding: 8px 12px; min-width: 0; }
+.kc-pv.key { background: #eef4fb; }
+.kc-pv span { font-size: 12px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kc-pv b { font-size: 21px; display: block; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kc-pv b small { font-size: 12px; font-weight: 600; margin-left: 4px; }
+.kc-pv em { font-style: normal; font-size: 11.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kc-plegend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; margin: 2px 0; }
+.kc-plegend i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.kc-plegend i.band { height: 10px; opacity: .35; }
+.kc-chart { position: relative; min-height: 60px; touch-action: pan-y; }
+.kc-chart svg { display: block; width: 100%; }
+.kc-chart svg text { fill: #6b7280; font-size: 12px; }
+.kc-na { background: #f8fafc; border-radius: 10px; padding: 10px 14px; font-size: 12.5px; }
+.kc-cols2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 22px; }
+@media (max-width: 900px) { .kc-cols2 { grid-template-columns: minmax(0, 1fr); } .kc-pop-box { padding: 0 12px 14px; } }
+</style>
+
+<div class="ev" id="ev">
+    <header class="ev-head" id="k-head"></header>
+    <div class="ev-grid">
+        <section class="ev-card" id="k-flow">
+            <div class="ev-h" id="flow-h"></div>
+            <div class="ev-box" id="flow-box"><svg id="flow-svg"></svg></div>
+        </section>
+        <section class="ev-card klick" id="k-temp" data-key="temp" tabindex="0"></section>
+        <section class="ev-card klick" id="k-peak" data-key="peak" tabindex="0"></section>
+        <section class="ev-card" id="k-price">
+            <div class="ev-h" id="price-h"></div>
+            <div class="ev-box" id="price-box"><svg id="price-svg"></svg><div class="kc-tip" id="price-tip"></div></div>
+        </section>
+    </div>
+    <footer class="ev-foot" id="k-foot"></footer>
+</div>
+
+<div class="kc-pop" id="pop" hidden>
+    <div class="kc-pop-bg" data-close="1"></div>
+    <div class="kc-pop-box" id="pop-box">
+        <div class="kc-pop-head">
+            <div><div class="kc-pop-title" id="pop-title"></div><div class="kc-pop-sub" id="pop-sub"></div></div>
+            <div class="kc-pop-x" data-close="1" title="Schließen">&times;</div>
+        </div>
+        <div class="kc-rng" id="pop-rng"></div>
+        <div class="kc-pgrid" id="pop-kz"></div>
+        <div id="pop-charts"></div>
+    </div>
+</div>
+
+<script>
+(function () {
+    'use strict';
+
+    var BLAU = '#2563eb', TUERKIS = '#0d9488', ORANGE = '#d97706', LILA = '#7c3aed', GRAU = '#94a3b8', GRUEN = '#16a34a', ROT = '#dc2626', GELB = '#ca8a04';
+    var WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+    var MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+    var METRIK = {
+        P:  { name: 'Wirkleistung',   farbe: BLAU,    base: 'W' },
+        S:  { name: 'Scheinleistung', farbe: LILA,    base: 'VA' },
+        E:  { name: 'Wirkarbeit',     farbe: TUERKIS },
+        EX: { name: 'Einspeisung',    farbe: GRUEN },
+        T:  { name: 'Temperatur',     farbe: ORANGE },
+        Q:  { name: 'Viertelstunde',  farbe: BLAU,    base: 'W' }
+    };
+    var RANGES = [['day', 'Tag'], ['week', 'Woche'], ['month', 'Monat']];
+    var CLIENT = Math.random().toString(36).slice(2, 8);
+
+    var S = { cfg: {}, grid: null, trafos: [], temp: {}, price: { items: [], current: null }, offset: 0,
+        tz: -new Date().getTimezoneOffset() * 60, now: 0, last: 0 };
+    var POP = { open: false, key: null, range: 'day', offset: 0, rid: '', data: null, charts: [] };
+
+    // ------------------------------------------------------------------
+    //  Hilfsfunktionen
+    // ------------------------------------------------------------------
+    function $(id) { return document.getElementById(id); }
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+    function isNum(v) { return typeof v === 'number' && isFinite(v); }
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    var nfc = {};
+    function nf(v, d) {
+        if (!isNum(v)) { return '–'; }
+        if (!nfc[d]) { nfc[d] = new Intl.NumberFormat('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+        return nfc[d].format(v);
+    }
+    function pad2(n) { return (n < 10 ? '0' : '') + n; }
+    // Leistung kommt in kW/kVA, Arbeit in kWh vom Modul
+    function lst(v, base) {
+        if (!isNum(v)) { return ['–', '']; }
+        return Math.abs(v) >= 1000 ? [nf(v / 1000, 2), 'M' + base] : [nf(v, 2), 'k' + base];
+    }
+    function arb(v) {
+        if (!isNum(v)) { return ['–', '']; }
+        return Math.abs(v) >= 1000 ? [nf(v / 1000, 2), 'MWh'] : [nf(v, 1), 'kWh'];
+    }
+    function zahl(a) { return esc(a[0]) + (a[1] ? '<small>' + esc(a[1]) + '</small>' : ''); }
+    function txt(a) { return a[0] + (a[1] ? ' ' + a[1] : ''); }
+    function nowSec() { return (Date.now() + S.offset) / 1000; }
+    // Zeiten in der Zeitzone des Symcon-Servers
+    function D(ts) { return new Date((ts + S.tz) * 1000); }
+    function TS(y, mo, d, h) { return Date.UTC(y, mo, d, h || 0) / 1000 - S.tz; }
+    function datum(d) { return pad2(d.getUTCDate()) + '.' + pad2(d.getUTCMonth() + 1) + '.'; }
+    function uhr(d) { return pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()); }
+    function lastFarbe(l) { return l >= 1 ? ROT : (l >= 0.8 ? GELB : GRUEN); }
+    function setze(id, html) { var e = $(id); if (e && e.__h !== html) { e.innerHTML = html; e.__h = html; } }
+
+    // ------------------------------------------------------------------
+    //  Nachrichten vom Modul
+    // ------------------------------------------------------------------
+    window.handleMessage = function (data) {
+        var m = data;
+        if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { return; } }
+        if (!m || !m.type) { return; }
+        if (m.type === 'state') {
+            S.cfg = m.cfg || {};
+            S.grid = m.grid || null;
+            S.trafos = m.trafos || [];
+            S.temp = m.temp || {};
+            S.peak = m.peak || null;
+            if (m.price) { S.price = m.price; }
+            else if ('priceCurrent' in m) { S.price.current = m.priceCurrent; }
+            if (isNum(m.now)) { S.offset = m.now * 1000 - Date.now(); S.now = m.now; }
+            if (isNum(m.tz)) { S.tz = m.tz; }
+            S.last = Date.now();
+            plane();
+        } else if (m.type === 'history') {
+            aufHistory(m);
+        }
+    };
+
+    var geplant = false;
+    function plane() {
+        if (geplant) { return; }
+        geplant = true;
+        requestAnimationFrame(function () { geplant = false; zeichneAlles(); });
+    }
+    function zeichneAlles() {
+        zeichneKopf();
+        zeichneFluss();
+        zeichneTemp();
+        zeichnePeak();
+        zeichnePreis();
+        setze('k-foot', 'Auslastung = Scheinleistung / Nennleistung: &lt; 80 % grün · &lt; 100 % gelb · ab 100 % rot · '
+            + 'Lastspitze: Hochrechnung = bisheriger Bezug + aktuelle Leistung bis Intervallende · '
+            + 'Punkte zeigen die Flussrichtung: blau = Bezug, grün = Einspeisung · Kacheln und Karten mit ⤢ anklicken = Verlauf und Details');
+        if (POP.open) { zeichneKennzahlen(); }
+    }
+
+    function knoten() {
+        var list = [];
+        if (S.grid) { list.push({ key: 'grid', art: 'grid', d: S.grid }); }
+        S.trafos.forEach(function (t, i) { list.push({ key: 't' + i, art: 'trafo', d: t }); });
+        return list;
+    }
+    function auslastung(d) {
+        if (!d || !isNum(d.nominal) || d.nominal <= 0) { return null; }
+        var s = isNum(d.S) ? d.S : (isNum(d.P) ? Math.abs(d.P) : null);
+        return s === null ? null : s / d.nominal;
+    }
+    function summeTrafos() {
+        var s = 0, n = 0;
+        S.trafos.forEach(function (t) { if (isNum(t.P)) { s += t.P; n++; } });
+        return n ? s : null;
+    }
+
+    // ------------------------------------------------------------------
+    //  Kopfzeile
+    // ------------------------------------------------------------------
+    function zeichneKopf() {
+        var c = S.cfg, g = S.grid || {}, thr = isNum(c.threshold) ? c.threshold : 0.5;
+        var titel = c.showTitle ? '<div class="ev-title">' + esc(c.title) + '</div>' : '';
+        var sum = summeTrafos();
+        var info = esc(g.name || 'Netz') + ' · ' + S.trafos.length + (S.trafos.length === 1 ? ' Trafo' : ' Trafos')
+            + (sum !== null ? ' · Summe Trafos ' + txt(lst(sum, 'W')) : '')
+            + (sum !== null && isNum(g.P) ? ' · Differenz ' + txt(lst(g.P - sum, 'W')) : '');
+
+        var pills = '';
+        var alt = S.last ? (Date.now() - S.last) / 1000 : 1e9;
+        pills += alt < (c.slow || 60) * 3
+            ? '<span class="ev-pill good"><span class="ev-live"></span>Live</span>'
+            : '<span class="ev-pill muted"><span class="ev-live"></span>keine Daten</span>';
+        if (isNum(g.P)) {
+            if (g.P > thr) { pills += '<span class="ev-pill blue">Bezug ' + txt(lst(g.P, 'W')) + '</span>'; }
+            else if (g.P < -thr) { pills += '<span class="ev-pill good">Einspeisung ' + txt(lst(-g.P, 'W')) + '</span>'; }
+            else { pills += '<span class="ev-pill muted">Netz ± 0</span>'; }
+        }
+        var pk = S.peak;
+        if (pk && pk.level === 'bad') { pills += '<span class="ev-pill bad">Lastspitze droht · ' + txt(lst(pk.proj, 'W')) + '</span>'; }
+        else if (pk && pk.level === 'warn') { pills += '<span class="ev-pill warn">Lastspitze ' + nf(pk.proj / pk.ref * 100, 0) + ' %</span>'; }
+        var ueber = 0, hoch = 0, mitNenn = 0;
+        knoten().forEach(function (n) {
+            var l = auslastung(n.d);
+            if (l === null) { return; }
+            mitNenn++;
+            if (l >= 1) { ueber++; } else if (l >= 0.8) { hoch++; }
+        });
+        if (ueber) { pills += '<span class="ev-pill bad">' + ueber + (ueber === 1 ? ' Überlast' : ' Überlasten') + '</span>'; }
+        if (hoch) { pills += '<span class="ev-pill warn">' + hoch + ' über 80 %</span>'; }
+        if (mitNenn && !ueber && !hoch) { pills += '<span class="ev-pill good">Auslastung in Ordnung</span>'; }
+        if (isNum(S.price.current)) { pills += '<span class="ev-pill muted">' + nf(S.price.current, 2) + ' ct/kWh</span>'; }
+
+        var d = D(S.now || nowSec());
+        var stand = 'Stand ' + datum(d) + d.getUTCFullYear() + ' ' + uhr(d) + ':' + pad2(d.getUTCSeconds());
+        setze('k-head', titel + '<div class="ev-info">' + info + '</div><div class="ev-right"><span class="ev-stand">' + stand + '</span>' + pills + '</div>');
+    }
+
+    // ------------------------------------------------------------------
+    //  Energiefluss
+    // ------------------------------------------------------------------
+    var NS = 'http://www.w3.org/2000/svg';
+    var fluss = { sig: '', lines: [], refs: {} };
+    // Schaltzeichen Transformator (zwei Wicklungen), Freileitungsmast, Gebäude
+    var ICON_TRAFO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="9" cy="12" r="5.6"/><circle cx="15" cy="12" r="5.6"/><path d="M1 12h2.4M20.6 12H23"/></svg>';
+    var ICON_MAST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 22 12 2l5 20M4 6h16M6 10h12M4 6v2M20 6v2M6 10v2M18 10v2M10 10l4.4 6M14 10l-4.4 6M8.5 16h7"/></svg>';
+    var ICON_HAUS = '<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3 21h18M5 21V8l7-4 7 4v13M9 21v-5h6v5M9 11h2M13 11h2"/></svg>';
+
+    function el(tag, attrs, parent) {
+        var e = document.createElementNS(NS, tag);
+        if (attrs) { for (var k in attrs) { e.setAttribute(k, attrs[k]); } }
+        if (parent) { parent.appendChild(e); }
+        return e;
+    }
+
+    function zeichneFluss() {
+        setze('flow-h', esc(S.cfg.titleFlow || '') + '<span>Kachel anklicken = Verlauf und Details</span>');
+        var box = $('flow-box');
+        var W = box.clientWidth, H = box.clientHeight;
+        var list = knoten();
+        if (W < 50 || H < 50) { return; }
+        var sig = [W, H, list.length, window.EFV_LOGO ? 1 : 0].join('|');
+        if (sig !== fluss.sig) { baueFluss(box, W, H, list); fluss.sig = sig; }
+        aktualisiereFluss(list);
+    }
+
+    // Schnittpunkt der Strecke Mittelpunkt -> Richtung (dx, dy) mit dem Rand eines Rechtecks
+    function randpunkt(cx, cy, hw, hh, dx, dy) {
+        var t = Math.min(dx !== 0 ? hw / Math.abs(dx) : Infinity, dy !== 0 ? hh / Math.abs(dy) : Infinity);
+        return [cx + dx * t, cy + dy * t];
+    }
+
+    function baueFluss(box, W, H, list) {
+        var svg = $('flow-svg');
+        while (svg.firstChild) { svg.removeChild(svg.firstChild); }
+        Array.prototype.slice.call(box.querySelectorAll('.ev-tile, .ev-center')).forEach(function (e) { e.remove(); });
+        fluss.lines = []; fluss.refs = {};
+
+        var n = list.length, oben = Math.ceil(n / 2), unten = n - oben, maxReihe = Math.max(oben, 1);
+        var tw = clamp((W - (maxReihe - 1) * 14) / maxReihe, 104, 210), th = W < 640 ? 74 : 92;
+        var yO = th / 2 + 2, yU = H - th / 2 - 2;
+        var cx = W / 2, cy = H / 2;
+        var bw = clamp(W * 0.16, 96, 210), bh = clamp((yU - yO - th) * 0.5, 54, 110);
+
+        // Mitte: Logo oder Gebäude
+        var c = document.createElement('div');
+        c.className = 'ev-center';
+        c.style.cssText = 'left:' + cx + 'px;top:' + cy + 'px;width:' + bw + 'px;height:' + bh + 'px';
+        if (window.EFV_LOGO) { var img = document.createElement('img'); img.src = window.EFV_LOGO; img.alt = ''; c.appendChild(img); }
+        else { c.innerHTML = '<div style="text-align:center">' + ICON_HAUS + '<div class="lbl">Gebäude</div></div>'; }
+        box.appendChild(c);
+
+        var gL = el('g', null, svg), gD = el('g', null, svg);
+        list.forEach(function (k, i) {
+            var istOben = i < oben, idx = istOben ? i : i - oben, anz = istOben ? oben : unten;
+            var x = anz === 1 ? W / 2 : tw / 2 + 2 + idx * (W - tw - 4) / (anz - 1);
+            var y = istOben ? yO : yU;
+
+            var pe = randpunkt(cx, cy, bw / 2, bh / 2, x - cx, y - cy);   // am Gebäude
+            var pk = randpunkt(x, y, tw / 2, th / 2, cx - x, cy - y);     // an der Kachel
+            // Netz: Leitung Netz -> Gebäude; Trafo: Gebäude -> Trafo. Positive Leistung läuft von a nach b.
+            var a = k.art === 'grid' ? pk : pe, b = k.art === 'grid' ? pe : pk;
+            el('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: '#d5dde7', 'stroke-width': 2, 'stroke-linecap': 'round' }, gL);
+            var len = Math.max(1, Math.hypot(b[0] - a[0], b[1] - a[1]));
+            var gd = el('g', null, gD);
+            var nd = Math.max(1, Math.round(len / 80));
+            var dots = [];
+            for (var j = 0; j < nd; j++) { dots.push(el('circle', { r: 4, cx: a[0], cy: a[1] }, gd)); }
+            var line = { ax: a[0], ay: a[1], ux: (b[0] - a[0]) / len, uy: (b[1] - a[1]) / len, len: len, spacing: len / nd,
+                phase: Math.random() * (len / nd), dir: 1, speed: 0, aktiv: false, dots: dots, g: gd };
+            fluss.lines.push(line);
+
+            var t = document.createElement('div');
+            t.className = 'ev-tile' + (k.art === 'grid' ? ' key' : '');
+            t.setAttribute('data-key', k.key);
+            t.setAttribute('tabindex', '0');
+            t.setAttribute('role', 'button');
+            t.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + tw + 'px;height:' + th + 'px';
+            t.innerHTML = '<div class="ev-t-top">' + (k.art === 'grid' ? ICON_MAST : ICON_TRAFO) + '<span class="n"></span><span class="p"></span></div>'
+                + '<div class="ev-t-val"></div><div class="ev-t-sub"></div><div class="ev-sbar"><div></div></div>';
+            box.appendChild(t);
+            fluss.refs[k.key] = { tile: t, n: t.querySelector('.n'), p: t.querySelector('.p'), val: t.querySelector('.ev-t-val'),
+                sub: t.querySelector('.ev-t-sub'), bar: t.querySelector('.ev-sbar'), fill: t.querySelector('.ev-sbar div'), line: line };
+        });
+    }
+
+    function aktualisiereFluss(list) {
+        var maxP = 1, thr = isNum(S.cfg.threshold) ? S.cfg.threshold : 0.5;
+        list.forEach(function (k) { if (isNum(k.d.P)) { maxP = Math.max(maxP, Math.abs(k.d.P)); } });
+        list.forEach(function (k) {
+            var ref = fluss.refs[k.key];
+            if (!ref) { return; }
+            var d = k.d, l = auslastung(d), p = isNum(d.P) ? d.P : 0;
+            ref.n.textContent = d.name || '';
+            ref.p.textContent = l !== null ? nf(l * 100, 0) + ' %' : '';
+            ref.p.style.color = l !== null ? lastFarbe(l) : '';
+            ref.val.innerHTML = zahl(lst(k.art === 'grid' && isNum(d.P) ? Math.abs(d.P) : d.P, 'W'));
+            var sub = [];
+            if (k.art === 'grid') {
+                sub.push(p < -thr ? 'Einspeisung' : (p > thr ? 'Bezug' : 'kein Fluss'));
+                if (isNum(S.price.current)) { sub.push(nf(S.price.current, 2) + ' ct/kWh'); }
+            } else {
+                if (isNum(d.S)) { sub.push(nf(d.S, 2) + ' kVA'); }
+                if (isNum(d.P) && isNum(d.S) && d.S > 0) { sub.push('cos φ ' + nf(Math.min(1, Math.abs(d.P) / d.S), 2)); }
+            }
+            ref.sub.textContent = sub.join(' · ') || ' ';
+            ref.tile.title = (d.name || '') + ' – Verlauf und Details';
+            if (l !== null) {
+                ref.bar.style.visibility = '';
+                ref.fill.style.width = (clamp(l, 0, 1) * 100).toFixed(1) + '%';
+                ref.fill.style.background = lastFarbe(l);
+            } else {
+                ref.bar.style.visibility = 'hidden';
+            }
+
+            var L = ref.line;
+            L.aktiv = Math.abs(p) > thr;
+            L.dir = p >= 0 ? 1 : -1;
+            var basis = (isNum(d.nominal) && d.nominal > 0) ? d.nominal : maxP;
+            L.speed = 22 + 100 * clamp(Math.abs(p) / basis, 0, 1);
+            L.g.style.display = L.aktiv ? '' : 'none';
+            L.g.setAttribute('fill', p < 0 ? GRUEN : BLAU);
+        });
+    }
+
+    var lastT = 0;
+    var ruhig = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function tick(t) {
+        var dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0;
+        lastT = t;
+        for (var i = 0; i < fluss.lines.length; i++) {
+            var L = fluss.lines[i];
+            if (!L.aktiv) { continue; }
+            if (!ruhig) { L.phase = (L.phase + L.speed * dt) % L.spacing; }
+            for (var k = 0; k < L.dots.length; k++) {
+                var dp = L.phase + k * L.spacing;
+                var s = L.dir > 0 ? dp : L.len - dp;
+                L.dots[k].setAttribute('cx', (L.ax + L.ux * s).toFixed(1));
+                L.dots[k].setAttribute('cy', (L.ay + L.uy * s).toFixed(1));
+            }
+        }
+        requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+
+    // ------------------------------------------------------------------
+    //  Temperatur und Auslastung
+    // ------------------------------------------------------------------
+    function zeichneTemp() {
+        var t = S.temp || {};
+        $('k-temp').style.display = t.enabled === false ? 'none' : '';
+        var heute = (isNum(t.min) && isNum(t.max))
+            ? '<div class="ev-hostline">Heute <b style="color:' + BLAU + '">↓ ' + nf(t.min, 1) + ' °C</b> · <b style="color:' + ROT + '">↑ ' + nf(t.max, 1) + ' °C</b></div>'
+            : '';
+        setze('k-temp', '<div class="ev-h">' + esc(S.cfg.titleTemp || 'Außentemperatur') + '<span>°C <span class="ev-zoom">⤢</span></span></div>'
+            + '<div class="ev-label">Aktuell</div>'
+            + '<div class="ev-big">' + (isNum(t.value) ? nf(t.value, 1) + '<small>°C</small>' : '–') + '</div>' + heute);
+    }
+
+    function intervall(t) { return uhr(D(t)) + '–' + uhr(D(t + 900)); }
+    function peakFarbe(level) { return level === 'bad' ? ROT : (level === 'warn' ? GELB : GRUEN); }
+    function restzeit(p) {
+        var now = nowSec(), start = p.start;
+        if (now >= start + 900) { start = Math.floor(now / 900) * 900; }   // Server meldet gleich das neue Intervall
+        var rest = Math.max(0, start + 900 - now);
+        return { start: start, text: Math.floor(rest / 60) + ':' + pad2(Math.floor(rest % 60)) + ' min' };
+    }
+
+    function zeichnePeak() {
+        var p = S.peak;
+        $('k-peak').style.display = p ? '' : 'none';
+        if (!p) { return; }
+        var r = restzeit(p);
+        var anteil = (isNum(p.ref) && p.ref > 0) ? p.proj / p.ref : null;
+        var farbe = p.level === 'ok' ? '' : ' style="color:' + peakFarbe(p.level) + '"';
+        var paar = function (label, wert, wann) {
+            return '<div><div class="ev-label">' + label + '</div><div class="ev-num">' + zahl(lst(wert, 'W')) + '</div><div class="ev-when">' + (wann || ' ') + '</div></div>';
+        };
+        var tagZeit = function (t) { var d = D(t); return datum(d) + ' ' + uhr(d); };
+        setze('k-peak', '<div class="ev-h">Lastspitze 15 min<span>' + intervall(r.start) + ' <span class="ev-zoom">⤢</span></span></div>'
+            + '<div class="ev-label">Hochrechnung zum Intervallende</div>'
+            + '<div class="ev-big"' + farbe + '>' + zahl(lst(p.proj, 'W')) + '</div>'
+            + (anteil !== null ? '<div class="ev-sbar" style="margin-top:8px"><div style="width:' + (clamp(anteil, 0, 1) * 100).toFixed(1) + '%;background:' + peakFarbe(p.level) + '"></div></div>' : '')
+            + '<div class="ev-label" style="margin-top:6px">' + (anteil !== null ? '<b>' + nf(anteil * 100, 0) + ' %</b> von ' + esc(p.refLabel) + ' ' + txt(lst(p.ref, 'W')) + ' · ' : '')
+            + 'noch <b>' + r.text + '</b></div>'
+            + '<div class="ev-hostline">Bisher Ø <b>' + txt(lst(p.avg, 'W')) + '</b>'
+            + (isNum(p.today) ? ' · heute max <b>' + txt(lst(p.today, 'W')) + '</b> ' + uhr(D(p.todayTime)) : '') + '</div>'
+            + '<div class="ev-pair">'
+            + paar('Letzte 15 min', p.last, isNum(p.lastTime) ? intervall(p.lastTime) : '')
+            + paar('Spitze Monat', p.month, p.month !== null ? tagZeit(p.monthTime) : '')
+            + paar('Spitze Jahr', p.year, p.year !== null ? tagZeit(p.yearTime) : '')
+            + '</div>');
+    }
+
+    // ------------------------------------------------------------------
+    //  Strompreis
+    // ------------------------------------------------------------------
+    var preisGeo = null;
+    function preisItems() {
+        var now = nowSec(), past = isNum(S.cfg.pricePast) ? S.cfg.pricePast : 0;
+        return ((S.price && S.price.items) || []).filter(function (it) { return it[1] > now - past * 3600; });
+    }
+
+    function zeichnePreis() {
+        $('k-price').style.display = S.cfg.hasPrice === false ? 'none' : '';
+        var items = preisItems(), now = nowSec();
+        var heute = D(now).getUTCDate();
+        var wann = function (ts) { var d = D(ts); return (d.getUTCDate() !== heute ? WD[d.getUTCDay()] + ' ' : '') + uhr(d); };
+        var mm = '';
+        if (isNum(S.price.current)) { mm += '<b>Aktuell ' + nf(S.price.current, 2) + ' ct</b>'; }
+        if (items.length) {
+            var vals = items.map(function (it) { return it[2]; });
+            var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+            var avg = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
+            mm += '<b class="dn">Min ' + nf(mn, 2) + ' ct · ' + wann(items[vals.indexOf(mn)][0]) + '</b>'
+                + '<b>Ø ' + nf(avg, 2) + ' ct</b>'
+                + '<b class="up">Max ' + nf(mx, 2) + ' ct · ' + wann(items[vals.indexOf(mx)][0]) + '</b>';
+        }
+        setze('price-h', esc(S.cfg.titlePrice || 'Strompreis') + '<div class="ev-mm">' + mm + '</div>');
+
+        var svg = $('price-svg');
+        var W = svg.clientWidth, H = svg.clientHeight;
+        preisGeo = null;
+        if (!items.length) { svg.innerHTML = ''; zeigeLeer('price-box', 'Keine Marktdaten vorhanden'); return; }
+        zeigeLeer('price-box', '');
+        if (W < 50 || H < 40) { return; }
+
+        var L = 42, R = 4, T = 6, B = 22;
+        var ph = H - T - B, pwid = W - L - R;
+        var vals2 = items.map(function (it) { return it[2]; });
+        var sc = skala(Math.min.apply(null, vals2.concat([0])), Math.max.apply(null, vals2.concat([0])), Math.max(2, Math.round(ph / 45)));
+        var Y = function (v) { return T + (sc.hi - v) / (sc.hi - sc.lo) * ph; };
+        var y0 = Y(0), n = items.length, slot = pwid / n, bw = Math.max(1, slot * 0.7);
+        var avg2 = vals2.reduce(function (a, b) { return a + b; }, 0) / n;
+        var gid = 'pg' + CLIENT;
+
+        var h = '<defs><linearGradient id="' + gid + '" gradientUnits="userSpaceOnUse" x1="0" y1="' + y0 + '" x2="0" y2="' + Y(sc.hi) + '">'
+            + '<stop offset="0" stop-color="' + GRUEN + '"/><stop offset=".5" stop-color="#eab308"/><stop offset="1" stop-color="' + ORANGE + '"/></linearGradient></defs>';
+        sc.ticks.forEach(function (v) {
+            h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="' + (v === 0 ? '#cbd5e1' : '#eef2f6') + '"/>'
+                + '<text x="' + (L - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="#6b7280">' + nf(v, sc.dec) + '</text>';
+        });
+        h += '<text x="' + (L - 6) + '" y="' + (T + ph + 16) + '" text-anchor="end" font-size="11" fill="#6b7280">ct</text>';
+
+        var cur = -1;
+        items.forEach(function (it, i) {
+            var x = L + i * slot + (slot - bw) / 2;
+            var vergangen = it[1] <= now, jetzt = it[0] <= now && now < it[1];
+            if (jetzt) { cur = i; }
+            var y = it[2] >= 0 ? Y(it[2]) : y0, hh = Math.max(1, Math.abs(Y(it[2]) - y0));
+            h += '<rect data-i="' + i + '" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="' + Math.min(bw / 2, 3).toFixed(1)
+                + '" fill="' + (it[2] >= 0 ? 'url(#' + gid + ')' : BLAU) + '" opacity="' + (vergangen ? 0.35 : 1) + '"/>';
+        });
+        h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(avg2).toFixed(1) + '" y2="' + Y(avg2).toFixed(1) + '" stroke="#94a3b8" stroke-dasharray="4 4"/>';
+
+        // Stundenbeschriftung, aktueller Zeitraum blau markiert
+        var proStd = 3600 / Math.max(60, items[0][1] - items[0][0]);
+        var schritt = [1, 2, 3, 4, 6, 12].filter(function (s) { return slot * proStd * s >= 30; })[0] || 24;
+        var curX = -999, curTxt = '', curW = 0;
+        if (cur >= 0) {
+            var cd = D(items[cur][0]);
+            curTxt = proStd > 1 ? cd.getUTCHours() + ':' + pad2(cd.getUTCMinutes()) : String(cd.getUTCHours());
+            curW = curTxt.length * 7 + 14;
+            curX = clamp(L + cur * slot + slot / 2, L + curW / 2, W - R - curW / 2);
+            h += '<line x1="' + (L + cur * slot + slot / 2).toFixed(1) + '" x2="' + (L + cur * slot + slot / 2).toFixed(1) + '" y1="' + T + '" y2="' + (T + ph) + '" stroke="' + BLAU + '" stroke-opacity=".5"/>';
+        }
+        items.forEach(function (it, i) {
+            var d = D(it[0]);
+            if (d.getUTCMinutes() !== 0 || d.getUTCHours() % schritt !== 0) { return; }
+            var x = L + i * slot + slot / 2;
+            if (Math.abs(x - curX) < curW / 2 + 12) { return; }
+            h += '<text x="' + x.toFixed(1) + '" y="' + (T + ph + 16) + '" text-anchor="middle" font-size="11" fill="#6b7280"' + (d.getUTCHours() === 0 ? ' font-weight="600"' : '') + '>' + d.getUTCHours() + '</text>';
+        });
+        if (cur >= 0) {
+            h += '<rect x="' + (curX - curW / 2).toFixed(1) + '" y="' + (T + ph + 4) + '" width="' + curW + '" height="16" rx="8" fill="' + BLAU + '"/>'
+                + '<text x="' + curX.toFixed(1) + '" y="' + (T + ph + 16) + '" text-anchor="middle" font-size="11" font-weight="600" style="fill:#fff">' + curTxt + '</text>';
+        }
+        svg.innerHTML = h;
+        preisGeo = { items: items, L: L, slot: slot };
+    }
+
+    function zeigeLeer(boxId, text) {
+        var box = $(boxId), e = box.querySelector('.ev-empty');
+        if (!text) { if (e) { e.remove(); } return; }
+        if (!e) { e = document.createElement('div'); e.className = 'ev-empty'; box.appendChild(e); }
+        e.textContent = text;
+    }
+
+    function preisHover(ev) {
+        if (!preisGeo) { return; }
+        var box = $('price-box'), r = box.getBoundingClientRect();
+        var x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
+        var i = Math.floor((x - preisGeo.L) / preisGeo.slot);
+        var tip = $('price-tip');
+        if (i < 0 || i >= preisGeo.items.length) { preisWeg(); return; }
+        var it = preisGeo.items[i], a = D(it[0]), b = D(it[1]);
+        $('price-svg').querySelectorAll('rect[data-i]').forEach(function (rc) { rc.style.filter = +rc.getAttribute('data-i') === i ? 'brightness(1.12) saturate(1.25)' : ''; });
+        tip.innerHTML = '<h4>' + WD[a.getUTCDay()] + ' ' + datum(a) + ' · ' + uhr(a) + '–' + uhr(b) + '</h4><div><span>Strompreis</span><b>' + nf(it[2], 2) + ' ct/kWh</b></div>';
+        tip.style.display = 'block';
+        var cx = preisGeo.L + (i + 0.5) * preisGeo.slot;
+        tip.style.left = clamp(cx + 14, 0, r.width - tip.offsetWidth) + 'px';
+        if (cx + 14 + tip.offsetWidth > r.width) { tip.style.left = Math.max(0, cx - 14 - tip.offsetWidth) + 'px'; }
+    }
+    function preisWeg() {
+        $('price-tip').style.display = 'none';
+        $('price-svg').querySelectorAll('rect[data-i]').forEach(function (rc) { rc.style.filter = ''; });
+    }
+    $('price-box').addEventListener('mousemove', preisHover);
+    $('price-box').addEventListener('touchstart', preisHover, { passive: true });
+    $('price-box').addEventListener('mouseleave', preisWeg);
+
+    function skala(min, max, count) {
+        if (min === max) { min -= 1; max += 1; }
+        var raw = (max - min) / count, mag = Math.pow(10, Math.floor(Math.log10(raw))), norm = raw / mag;
+        var step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag;
+        var lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step, ticks = [];
+        for (var v = lo; v <= hi + step / 2; v += step) { ticks.push(+v.toFixed(10)); }
+        return { lo: lo, hi: hi, ticks: ticks, dec: step < 1 ? Math.ceil(-Math.log10(step)) : 0 };
+    }
+
+    // ------------------------------------------------------------------
+    //  Popup
+    // ------------------------------------------------------------------
+    function daten(key) {
+        if (key === 'grid') { return S.grid; }
+        if (key === 'temp') { return S.temp; }
+        if (key === 'peak') { return S.peak; }
+        var m = /^t(\d+)$/.exec(key || '');
+        return m ? S.trafos[+m[1]] : null;
+    }
+
+    document.addEventListener('click', function (ev) {
+        var t = ev.target;
+        if (t.closest && t.closest('[data-close]')) { schliesse(); return; }
+        var k = t.closest ? t.closest('[data-key]') : null;
+        if (k && !POP.open) { oeffne(k.getAttribute('data-key')); }
+    });
+    document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && POP.open) { schliesse(); return; }
+        if ((ev.key === 'Enter' || ev.key === ' ') && !POP.open && document.activeElement && document.activeElement.getAttribute) {
+            var k = document.activeElement.getAttribute('data-key');
+            if (k) { ev.preventDefault(); oeffne(k); }
+        }
+    });
+
+    function oeffne(key) {
+        POP.open = true; POP.key = key; POP.range = 'day'; POP.offset = 0; POP.data = null;
+        if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
+        preisWeg();
+        var d = daten(key) || {};
+        $('pop-title').textContent = key === 'temp' ? (S.cfg.titleTemp || 'Außentemperatur') : (key === 'peak' ? 'Lastspitze 15 min' : (d.name || ''));
+        $('pop-sub').textContent = (key === 'temp' ? 'Temperaturverlauf' : key === 'peak' ? 'Mittlerer Bezug je Viertelstunde am Netzanschluss' : (key === 'grid' ? 'Netzanschluss · Wirkleistung, Scheinleistung, Bezug und Einspeisung' : 'Transformator · Wirkleistung, Scheinleistung und Wirkarbeit'))
+            + ' · Maus über ein Diagramm = alle Werte zu diesem Zeitpunkt';
+        $('pop').hidden = false;
+        $('pop-box').scrollTop = 0;
+        zeichneKennzahlen();
+        fordereVerlauf();
+    }
+    function schliesse() {
+        POP.open = false;
+        POP.charts = [];
+        $('pop').hidden = true;
+    }
+
+    function pv(label, wert, sub, key, farbe) {
+        return '<div class="kc-pv' + (key ? ' key' : '') + '"><span>' + esc(label) + '</span><b' + (farbe ? ' style="color:' + farbe + '"' : '') + '>' + wert + '</b>'
+            + '<em>' + esc(sub || ' ') + '</em></div>';
+    }
+    function zeichneKennzahlen() {
+        var d = daten(POP.key) || {}, h = '';
+        if (POP.key === 'peak') {
+            var r = restzeit(d), tz = function (t) { var x = D(t); return WD[x.getUTCDay()] + ' ' + datum(x) + ' ' + intervall(t); };
+            h += pv('Hochrechnung', zahl(lst(d.proj, 'W')), 'Intervall ' + intervall(r.start), true, d.level === 'ok' ? '' : peakFarbe(d.level));
+            h += pv('Bisher Ø', zahl(lst(d.avg, 'W')), 'noch ' + r.text);
+            h += pv('Letzte Viertelstunde', zahl(lst(d.last, 'W')), isNum(d.lastTime) ? intervall(d.lastTime) : '');
+            h += pv('Spitze heute', zahl(lst(d.today, 'W')), isNum(d.today) ? intervall(d.todayTime) : 'noch keine');
+            h += pv('Spitze Monat', zahl(lst(d.month, 'W')), d.month !== null ? tz(d.monthTime) : 'noch keine');
+            h += pv('Spitze Jahr', zahl(lst(d.year, 'W')), d.year !== null ? tz(d.yearTime) : 'noch keine');
+            h += pv(d.refLabel || 'Referenz', zahl(lst(d.ref, 'W')), 'Warnung ab ' + nf((d.warn || 0) * 100, 0) + ' %');
+        } else if (POP.key === 'temp') {
+            h += pv('Aktuell', isNum(d.value) ? nf(d.value, 1) + '<small>°C</small>' : '–', 'Außentemperatur', true);
+            h += pv('Minimum heute', isNum(d.min) ? nf(d.min, 1) + '<small>°C</small>' : '–', 'seit 00:00 Uhr');
+            h += pv('Maximum heute', isNum(d.max) ? nf(d.max, 1) + '<small>°C</small>' : '–', 'seit 00:00 Uhr');
+        } else {
+            var istNetz = POP.key === 'grid';
+            var label = istNetz && isNum(d.P) ? (d.P < 0 ? 'Einspeisung' : 'Bezug') : 'Wirkleistung';
+            h += pv(label, zahl(lst(istNetz && isNum(d.P) ? Math.abs(d.P) : d.P, 'W')), istNetz ? 'Wirkleistung am Netzanschluss' : 'Wirkleistung jetzt', true);
+            if (d.hasS) { h += pv('Scheinleistung', zahl(lst(d.S, 'VA')), 'jetzt'); }
+            if (isNum(d.P) && isNum(d.S) && d.S > 0) { h += pv('cos φ', nf(Math.min(1, Math.abs(d.P) / d.S), 3), 'Wirkleistung / Scheinleistung'); }
+            var l = auslastung(d);
+            if (l !== null) { h += pv('Auslastung', nf(l * 100, 1) + '<small>%</small>', 'von ' + nf(d.nominal, 0) + ' kVA', false, lastFarbe(l)); }
+            if (d.hasE) {
+                h += pv(istNetz ? 'Bezug heute' : 'Wirkarbeit heute', zahl(arb(d.Etoday)), 'seit 00:00 Uhr');
+                h += pv(istNetz ? 'Zählerstand Bezug' : 'Zählerstand', zahl(arb(d.E)), 'Wirkarbeit gesamt');
+            }
+            if (istNetz && d.hasEX) {
+                h += pv('Einspeisung heute', zahl(arb(d.EXtoday)), 'seit 00:00 Uhr');
+                h += pv('Zählerstand Einspeisung', zahl(arb(d.EX)), 'Einspeisung gesamt');
+            }
+        }
+        setze('pop-kz', h);
+    }
+
+    function zeitraum(range, offset) {
+        var n = D(nowSec()), y = n.getUTCFullYear(), mo = n.getUTCMonth(), d = n.getUTCDate();
+        if (range === 'week') { var dow = (n.getUTCDay() + 6) % 7; return [TS(y, mo, d - dow + 7 * offset), TS(y, mo, d - dow + 7 * (offset + 1))]; }
+        if (range === 'month') { return [TS(y, mo + offset, 1), TS(y, mo + offset + 1, 1)]; }
+        return [TS(y, mo, d + offset), TS(y, mo, d + offset + 1)];
+    }
+    function kw(d) {
+        var t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+        var day = t.getUTCDay() || 7;
+        t.setUTCDate(t.getUTCDate() + 4 - day);
+        return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+    }
+    function zeitraumText(range, offset, from, to) {
+        var a = D(from);
+        if (range === 'week') { var e = D(to - 1); return 'KW ' + kw(a) + ' · ' + datum(a) + '–' + datum(e) + e.getUTCFullYear(); }
+        if (range === 'month') { return MON[a.getUTCMonth()] + ' ' + a.getUTCFullYear(); }
+        var t = WD[a.getUTCDay()] + ' ' + datum(a) + a.getUTCFullYear();
+        return offset === 0 ? 'Heute · ' + t : (offset === -1 ? 'Gestern · ' + t : t);
+    }
+
+    function zeichneRange(from, to) {
+        var h = RANGES.map(function (r) { return '<button data-range="' + r[0] + '"' + (r[0] === POP.range ? ' class="on"' : '') + '>' + r[1] + '</button>'; }).join('');
+        h += '<span class="sep"></span><button class="nav" data-nav="-1" title="Zurück">‹</button><b>' + zeitraumText(POP.range, POP.offset, from, to) + '</b>'
+            + '<button class="nav" data-nav="1" title="Vor"' + (POP.offset >= 0 ? ' disabled' : '') + '>›</button>';
+        var info = POP.key === 'peak'
+            ? (POP.range === 'day' ? 'jede Viertelstunde' : 'höchste Viertelstunde je Tag')
+            : (POP.range === 'day' ? 'Leistung als 5-Minuten-Werte, Arbeit je Stunde' : 'Leistung als Stundenwerte, Arbeit je Tag');
+        h += '<em>Daten aus dem Symcon-Archiv · ' + info + '</em>';
+        $('pop-rng').innerHTML = h;
+    }
+    $('pop-rng').addEventListener('click', function (ev) {
+        var b = ev.target.closest('button');
+        if (!b || b.disabled) { return; }
+        if (b.getAttribute('data-range')) { POP.range = b.getAttribute('data-range'); POP.offset = 0; }
+        else if (b.getAttribute('data-nav')) { POP.offset = Math.min(0, POP.offset + (+b.getAttribute('data-nav'))); }
+        fordereVerlauf();
+    });
+
+    function fordereVerlauf() {
+        var z = zeitraum(POP.range, POP.offset);
+        zeichneRange(z[0], z[1]);
+        POP.rid = CLIENT + '-' + Date.now();
+        POP.data = null; POP.charts = [];
+        $('pop-charts').innerHTML = '<div class="kc-na" style="margin-top:16px">Verlauf wird geladen …</div>';
+        var payload = JSON.stringify({ rid: POP.rid, key: POP.key, range: POP.range, offset: POP.offset });
+        if (typeof window.requestAction === 'function') { window.requestAction('History', payload); }
+        else { $('pop-charts').innerHTML = '<div class="kc-na" style="margin-top:16px">Verlauf nur in der Symcon-Visualisierung verfügbar.</div>'; }
+    }
+
+    function aufHistory(m) {
+        if (!POP.open || m.rid !== POP.rid) { return; }
+        POP.data = m;
+        zeichneRange(m.from, m.to);
+        zeichneVerlauf();
+    }
+
+    function periode(range, kind) {
+        if (kind === 'qbar') { return range === 'day' ? 900 : 86400; }
+        return range === 'day' ? (kind === 'bar' ? 3600 : 300) : (kind === 'bar' ? 86400 : 3600);
+    }
+    // Balkenfarbe der Viertelstunden: rot ab Referenz, gelb ab Warnschwelle
+    function qFarbe(v) {
+        var p = S.peak;
+        if (!p || !isNum(p.ref) || p.ref <= 0) { return BLAU; }
+        return v >= p.ref ? ROT : (v >= p.ref * (p.warn || 0.9) ? GELB : BLAU);
+    }
+    function einheit(unit, maxAbs) {
+        var gross = { kW: 'MW', kVA: 'MVA', kWh: 'MWh' };
+        return gross[unit] && maxAbs >= 1000 ? { div: 1000, unit: gross[unit] } : { div: 1, unit: unit };
+    }
+
+    function zeichneVerlauf() {
+        var m = POP.data, box = $('pop-charts');
+        if (m.error) { box.innerHTML = '<div class="kc-na" style="margin-top:16px">' + esc(m.error) + '</div>'; return; }
+        // Abschnitte: erste Reihe volle Breite, weitere zweispaltig
+        var html = '', rest = '';
+        m.series.forEach(function (s, i) {
+            var sec = abschnitt(s, i, m.range);
+            if (i === 0) { html += sec; } else { rest += '<div>' + sec + '</div>'; }
+        });
+        if (rest) { html += '<div class="kc-cols2">' + rest + '</div>'; }
+        box.innerHTML = html;
+        POP.charts = [];
+        m.series.forEach(function (s, i) {
+            var wrap = box.querySelector('[data-chart="' + i + '"]');
+            if (wrap) { POP.charts.push(diagramm(wrap, s, m, i === 0 ? 240 : 190)); }
+        });
+    }
+
+    function abschnitt(s, i, range) {
+        var meta = METRIK[s.metric] || { name: s.metric, farbe: BLAU };
+        var name = meta.name;
+        if (POP.key === 'grid' && s.metric === 'E') { name = 'Bezug'; }
+        var head = '<div class="kc-psec">' + esc(name) + ' <span>';
+        if (s.error) { return head + esc(s.unit) + '</span></div><div class="kc-na">' + esc(s.error) + '</div>'; }
+        if (!s.points.length) { return head + esc(s.unit) + '</span></div><div class="kc-na">Keine Daten im gewählten Zeitraum.</div>'; }
+        var mm = '', leg = '';
+        if (s.kind === 'qbar') {
+            var best = s.points[0], su2 = 0, ueber = 0, pk = S.peak || {};
+            s.points.forEach(function (p) {
+                if (p[1] > best[1]) { best = p; }
+                su2 += p[1];
+                if (isNum(pk.ref) && pk.ref > 0 && p[1] >= pk.ref * (pk.warn || 0.9)) { ueber++; }
+            });
+            var bd = D(best[0]);
+            mm = '<b>Max ' + txt(lst(best[1], 'W')) + ' · ' + WD[bd.getUTCDay()] + ' ' + datum(bd) + (range === 'day' ? ' ' + uhr(bd) : '') + '</b>'
+                + '<b>Ø ' + txt(lst(su2 / s.points.length, 'W')) + '</b>'
+                + (isNum(pk.ref) ? '<b>' + ueber + ' × über Warnschwelle</b>' : '');
+            head += einheit('kW', best[1]).unit + (range === 'day' ? ' · Mittelwert je Viertelstunde' : ' · höchste Viertelstunde je Tag');
+            leg = '<span><i style="background:' + BLAU + '"></i>unter Warnschwelle</span><span><i style="background:' + GELB + '"></i>ab Warnschwelle</span><span><i style="background:' + ROT + '"></i>ab ' + esc(pk.refLabel || 'Grenzwert') + '</span>';
+            (POP.data.lines || []).forEach(function (l) { leg += '<span><i style="background:' + l.color + ';height:2px"></i>' + esc(l.label) + ' ' + txt(lst(l.value, 'W')) + '</span>'; });
+        } else if (s.kind === 'bar') {
+            var sum = 0, mx = -Infinity;
+            s.points.forEach(function (p) { sum += p[1]; mx = Math.max(mx, p[1]); });
+            mm = '<b>Summe ' + txt(arb(sum)) + '</b><b>Ø ' + txt(arb(sum / s.points.length)) + '</b><b>Max ' + txt(arb(mx)) + '</b>';
+            head += einheit('kWh', mx).unit + ' je ' + (range === 'day' ? 'Stunde' : 'Tag');
+            leg = '<span><i style="background:' + meta.farbe + '"></i>' + esc(name) + '</span>';
+        } else {
+            var mn = Infinity, mx2 = -Infinity, su = 0;
+            s.points.forEach(function (p) { mn = Math.min(mn, p[2]); mx2 = Math.max(mx2, p[3]); su += p[1]; });
+            var f = function (v) { return s.metric === 'T' ? nf(v, 1) + ' °C' : txt(lst(v, meta.base)); };
+            mm = '<b>Min ' + f(mn) + '</b><b>Ø ' + f(su / s.points.length) + '</b><b>Max ' + f(mx2) + '</b>';
+            var eh = einheit(s.unit, Math.max(Math.abs(mn), Math.abs(mx2)));
+            head += esc(eh.unit) + ' · Linie = Ø · Fläche = Min bis Max';
+            leg = '<span><i style="background:' + meta.farbe + '"></i>' + esc(name) + '</span><span><i class="band" style="background:' + meta.farbe + '"></i>Min–Max</span>';
+        }
+        return head + '</span><div class="mm">' + mm + '</div></div><div class="kc-plegend">' + leg + '</div>'
+            + '<div class="kc-chart" data-chart="' + i + '"></div>';
+    }
+
+    function diagramm(wrap, s, m, H) {
+        var meta = METRIK[s.metric] || { name: s.metric, farbe: BLAU };
+        var W = Math.max(200, wrap.clientWidth);
+        var L = 50, R = 24, T = 22, B = 26, pw = W - L - R, ph = H - T - B;
+        var bar = s.kind === 'bar' || s.kind === 'qbar', per = periode(m.range, s.kind);
+        var linien = s.kind === 'qbar' ? (m.lines || []) : [];
+        var lo = Infinity, hi = -Infinity;
+        s.points.forEach(function (p) { lo = Math.min(lo, bar ? p[1] : p[2]); hi = Math.max(hi, bar ? p[1] : p[3]); });
+        linien.forEach(function (l) { hi = Math.max(hi, l.value * 1.04); });
+        var e = einheit(s.unit, Math.max(Math.abs(lo), Math.abs(hi)));
+        lo /= e.div; hi /= e.div;
+        if (s.metric === 'T') { var pad = (hi - lo) * 0.1 || 1; lo -= pad; hi += pad; } else { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+        var sc = skala(lo, hi, Math.max(2, Math.round(ph / 50)));
+        var X = function (ts) { return L + (ts - m.from) / (m.to - m.from) * pw; };
+        var Y = function (v) { return T + (sc.hi - v) / (sc.hi - sc.lo) * ph; };
+
+        var h = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">';
+        sc.ticks.forEach(function (v) {
+            h += '<line x1="' + L + '" y1="' + Y(v).toFixed(1) + '" x2="' + (W - R) + '" y2="' + Y(v).toFixed(1) + '" stroke="' + (v === 0 ? '#cbd5e1' : '#eef2f6') + '"/>'
+                + '<text x="' + (L - 8) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">' + nf(v, sc.dec) + '</text>';
+        });
+        // X-Achse
+        var a = D(m.from), y = a.getUTCFullYear(), mo = a.getUTCMonth(), dd = a.getUTCDate();
+        var xt = function (ts, label, bold) { h += '<text x="' + X(ts).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle"' + (bold ? ' font-weight="600"' : '') + '>' + label + '</text>'; };
+        var vl = function (ts) { h += '<line x1="' + X(ts).toFixed(1) + '" x2="' + X(ts).toFixed(1) + '" y1="' + T + '" y2="' + (T + ph) + '" stroke="#f1f5f9"/>'; };
+        if (m.range === 'day') {
+            var hs = pw / 24 >= 26 ? 2 : (pw / 24 >= 14 ? 4 : 6);
+            for (var hr = 0; hr <= 24; hr += hs) { var ts = TS(y, mo, dd, hr); vl(ts); xt(ts, pad2(hr) + ':00'); }
+        } else {
+            var tage = Math.round((m.to - m.from) / 86400);
+            var ds = m.range === 'week' ? 1 : (pw / tage >= 30 ? 1 : (pw / tage >= 15 ? 2 : 5));
+            for (var i = 0; i < tage; i++) {
+                var t0 = TS(y, mo, dd + i), t1 = TS(y, mo, dd + i + 1), d0 = D(t0);
+                vl(t0);
+                if (m.range === 'week') { xt((t0 + t1) / 2, WD[d0.getUTCDay()] + ' ' + datum(d0), d0.getUTCDay() === 0); }
+                else if ((d0.getUTCDate() - 1) % ds === 0) { xt((t0 + t1) / 2, datum(d0)); }
+            }
+        }
+        if (bar) {
+            var bw = Math.max(1, (X(m.from + per) - X(m.from)) * 0.68);
+            s.points.forEach(function (p) {
+                var v = p[1] / e.div, x = X(p[0] + per / 2) - bw / 2;
+                h += '<rect x="' + x.toFixed(1) + '" y="' + Math.min(Y(v), Y(0)).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, Math.abs(Y(v) - Y(0))).toFixed(1)
+                    + '" rx="' + Math.min(3, bw / 2).toFixed(1) + '" fill="' + (s.kind === 'qbar' ? qFarbe(p[1]) : meta.farbe) + '" fill-opacity=".85"/>';
+            });
+            linien.forEach(function (l) {
+                var yl = Y(l.value / e.div).toFixed(1);
+                h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yl + '" y2="' + yl + '" stroke="' + l.color + '" stroke-width="1.5" stroke-dasharray="6 4"/>';
+            });
+        } else {
+            var segs = [], cur = [];
+            s.points.forEach(function (p, i) {
+                if (i > 0 && p[0] - s.points[i - 1][0] > per * 2.5) { segs.push(cur); cur = []; }
+                cur.push(p);
+            });
+            segs.push(cur);
+            segs.forEach(function (sg) {
+                var band = sg.map(function (p) { return X(p[0]).toFixed(1) + ',' + Y(p[3] / e.div).toFixed(1); });
+                for (var k = sg.length - 1; k >= 0; k--) { band.push(X(sg[k][0]).toFixed(1) + ',' + Y(sg[k][2] / e.div).toFixed(1)); }
+                var line = sg.map(function (p) { return X(p[0]).toFixed(1) + ',' + Y(p[1] / e.div).toFixed(1); });
+                h += '<polygon points="' + band.join(' ') + '" fill="' + meta.farbe + '" fill-opacity=".14"/>'
+                    + '<polyline points="' + line.join(' ') + '" fill="none" stroke="' + meta.farbe + '" stroke-width="2" stroke-linejoin="round"/>';
+            });
+        }
+        h += '<text x="' + (L - 8) + '" y="12" text-anchor="end">' + esc(e.unit) + '</text></svg>'
+            + '<div class="kc-vline" style="top:' + T + 'px;height:' + ph + 'px"></div><div class="kc-tip"></div>';
+        wrap.innerHTML = h;
+        var c = { wrap: wrap, s: s, m: m, X: X, L: L, pw: pw, per: per, bar: bar, e: e, meta: meta };
+        wrap.addEventListener('mousemove', function (ev) { hover(c, ev); });
+        wrap.addEventListener('touchstart', function (ev) { hover(c, ev); }, { passive: true });
+        wrap.addEventListener('mouseleave', hoverWeg);
+        return c;
+    }
+
+    function wertBei(c, ts) {
+        var pts = c.s.points, best = null, bd = Infinity;
+        for (var i = 0; i < pts.length; i++) {
+            if (c.bar) { if (pts[i][0] <= ts && ts < pts[i][0] + c.per) { return pts[i]; } continue; }
+            var d = Math.abs(pts[i][0] - ts);
+            if (d < bd) { bd = d; best = pts[i]; }
+        }
+        return (!c.bar && best && bd <= c.per * 1.5) ? best : null;
+    }
+
+    function hover(c, ev) {
+        var r = c.wrap.getBoundingClientRect();
+        var x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
+        if (x < c.L || x > c.L + c.pw) { hoverWeg(); return; }
+        var ts = c.m.from + (x - c.L) / c.pw * (c.m.to - c.m.from);
+        var zeilen = '';
+        POP.charts.forEach(function (o) {
+            var vline = o.wrap.querySelector('.kc-vline');
+            vline.style.left = o.X(ts).toFixed(1) + 'px';
+            vline.style.display = 'block';
+            var p = wertBei(o, ts);
+            var name = o.meta.name;
+            if (POP.key === 'grid' && o.s.metric === 'E') { name = 'Bezug'; }
+            var wert = '–';
+            if (p) {
+                if (o.s.kind === 'qbar') { wert = txt(lst(p[1], 'W')); }
+                else if (o.bar) { wert = txt(arb(p[1])); }
+                else if (o.s.metric === 'T') { wert = 'Ø ' + nf(p[1], 1) + ' °C · ' + nf(p[2], 1) + ' … ' + nf(p[3], 1); }
+                else { wert = 'Ø ' + txt(lst(p[1], o.meta.base)) + ' · max ' + txt(lst(p[3], o.meta.base)); }
+            }
+            zeilen += '<div><span><i style="background:' + o.meta.farbe + '"></i>' + esc(name) + '</span><b>' + wert + '</b></div>';
+        });
+        // Überschrift: Zeitabschnitt der gezeigten Reihe
+        var pAkt = wertBei(c, ts), t0 = pAkt ? pAkt[0] : ts, d = D(t0), titel;
+        if (c.s.kind === 'qbar' && c.m.range === 'day') { titel = WD[d.getUTCDay()] + ' ' + datum(d) + ' · ' + intervall(t0); }
+        else if (c.m.range === 'day' && !c.bar) { titel = WD[d.getUTCDay()] + ' ' + datum(d) + ' · ' + uhr(d) + '–' + uhr(D(t0 + c.per)); }
+        else if (c.per === 86400) { titel = WD[d.getUTCDay()] + ' ' + datum(d) + d.getUTCFullYear(); }
+        else { titel = WD[d.getUTCDay()] + ' ' + datum(d) + ' · ' + uhr(d) + '–' + uhr(D(t0 + 3600)); }
+        var tip = c.wrap.querySelector('.kc-tip');
+        tip.innerHTML = '<h4>' + titel + '</h4>' + zeilen;
+        tip.style.display = 'block';
+        var left = x + 14;
+        if (left + tip.offsetWidth > r.width) { left = Math.max(0, x - 14 - tip.offsetWidth); }
+        tip.style.left = left + 'px';
+        POP.charts.forEach(function (o) { if (o !== c) { o.wrap.querySelector('.kc-tip').style.display = 'none'; } });
+    }
+    function hoverWeg() {
+        POP.charts.forEach(function (o) {
+            o.wrap.querySelector('.kc-vline').style.display = 'none';
+            o.wrap.querySelector('.kc-tip').style.display = 'none';
+        });
+    }
+
+    // ------------------------------------------------------------------
+    //  Größenänderung und Takt
+    // ------------------------------------------------------------------
+    var rsT = null;
+    function groesse() {
+        fluss.sig = '';
+        plane();
+        clearTimeout(rsT);
+        rsT = setTimeout(function () { if (POP.open && POP.data && !POP.data.error) { zeichneVerlauf(); } }, 150);
+    }
+    if (window.ResizeObserver) { var ro = new ResizeObserver(groesse); ro.observe($('ev')); ro.observe($('flow-box')); ro.observe($('price-box')); }
+    else { window.addEventListener('resize', groesse); }
+    // Markierung "jetzt" beim Preis und Live-Anzeige mitführen
+    setInterval(function () { zeichnePreis(); zeichneKopf(); }, 30000);
+    setInterval(function () { zeichnePeak(); if (POP.open && POP.key === 'peak') { zeichneKennzahlen(); } }, 1000);
+})();
+</script>

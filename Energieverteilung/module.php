@@ -1,0 +1,1058 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Energieverteilung – Kachel-Visualisierung (HTML-SDK) für IP-Symcon >= 7.1
+ *
+ * Zeigt den Energiefluss vom Netzanschluss über das Gebäude zu beliebig vielen
+ * Transformatoren, die Außentemperatur und den Spotmarkt-Strompreis
+ * (Symcon-Modul "Strompreis") in einer gemeinsamen Kachel an.
+ */
+class Energieverteilung extends IPSModule
+{
+    private const ARCHIVE_GUID = '{43192F0B-135B-4CE7-A0A7-1475603F3060}';
+
+    // Aggregationsstufen des Archivs (AC_GetAggregatedValues)
+    private const AGG_HOUR = 0;
+    private const AGG_DAY = 1;
+    private const AGG_5MIN = 5;
+
+    public function Create()
+    {
+        parent::Create();
+
+        // Netz
+        $this->RegisterPropertyString('GridName', 'Netz');
+        $this->RegisterPropertyInteger('GridPower', 0);
+        $this->RegisterPropertyInteger('GridApparent', 0);
+        $this->RegisterPropertyInteger('GridEnergyImport', 0);
+        $this->RegisterPropertyInteger('GridEnergyExport', 0);
+        $this->RegisterPropertyFloat('GridPowerUnit', 1.0);
+        $this->RegisterPropertyFloat('GridEnergyUnit', 1.0);
+        $this->RegisterPropertyFloat('GridNominal', 0.0);
+        $this->RegisterPropertyBoolean('GridInvert', false);
+
+        // Trafos
+        $defaults = [];
+        for ($i = 1; $i <= 5; $i++) {
+            $defaults[] = [
+                'Name'       => 'Trafo ' . $i,
+                'Power'      => 0,
+                'Apparent'   => 0,
+                'Energy'     => 0,
+                'PowerUnit'  => 1,
+                'EnergyUnit' => 1,
+                'Nominal'    => 0
+            ];
+        }
+        $this->RegisterPropertyString('Transformers', json_encode($defaults));
+
+        // Temperatur
+        $this->RegisterPropertyInteger('TemperatureVariable', 0);
+
+        // Strompreis
+        $this->RegisterPropertyInteger('PriceMarketData', 0);
+        $this->RegisterPropertyInteger('PriceCurrent', 0);
+        $this->RegisterPropertyFloat('PriceUnitFactor', 1.0);
+        $this->RegisterPropertyInteger('PricePastHours', 0);
+        $this->RegisterPropertyInteger('PriceFutureHours', 0);
+
+        // Darstellung
+        $this->RegisterPropertyString('Title', 'Energieverteilung');
+        $this->RegisterPropertyBoolean('ShowTitle', false);
+        $this->RegisterPropertyInteger('TopOffset', 46);
+        $this->RegisterPropertyString('Font', 'lokal');
+        $this->RegisterPropertyString('TitleFlow', "Energieverteilung Trafo's");
+        $this->RegisterPropertyString('TitleTemperature', 'Außentemperatur');
+        $this->RegisterPropertyString('TitlePrice', 'Strompreis (EPEX Spot)');
+        $this->RegisterPropertyInteger('LogoMedia', 0);
+        $this->RegisterPropertyFloat('FlowThreshold', 0.5);
+        $this->RegisterPropertyInteger('SlowInterval', 60);
+
+        // Viertelstunden-Lastspitze
+        $this->RegisterPropertyString('PeakSource', 'power');
+        $this->RegisterPropertyFloat('PeakLimit', 0.0);
+        $this->RegisterPropertyInteger('PeakWarnPercent', 90);
+
+        $this->RegisterTimer('FlushUpdate', 0, 'IPS_RequestAction($_IPS["TARGET"], "FlushUpdate", 0);');
+        $this->RegisterTimer('SlowRefresh', 0, 'IPS_RequestAction($_IPS["TARGET"], "SlowRefresh", 0);');
+        $this->RegisterTimer('Quarter', 0, 'IPS_RequestAction($_IPS["TARGET"], "Quarter", 0);');
+
+        $this->SetVisualizationType(1);
+    }
+
+    public function ApplyChanges()
+    {
+        parent::ApplyChanges();
+
+        $this->RegisterMessage(0, IPS_KERNELSTARTED);
+        if (IPS_GetKernelRunlevel() !== KR_READY) {
+            return;
+        }
+
+        // Alte Nachrichten und Referenzen entfernen
+        foreach ($this->GetMessageList() as $senderID => $messages) {
+            foreach ($messages as $message) {
+                if ($message === VM_UPDATE) {
+                    $this->UnregisterMessage($senderID, VM_UPDATE);
+                }
+            }
+        }
+        foreach ($this->GetReferenceList() as $referenceID) {
+            $this->UnregisterReference($referenceID);
+        }
+
+        $variables = $this->GetWatchedVariables();
+        foreach ($variables as $variableID) {
+            $this->RegisterMessage($variableID, VM_UPDATE);
+            $this->RegisterReference($variableID);
+        }
+        $logo = $this->ReadPropertyInteger('LogoMedia');
+        if ($logo > 0 && IPS_MediaExists($logo)) {
+            $this->RegisterReference($logo);
+        }
+
+        $this->SetupPeakVariables();
+        $this->IntegrateGrid($this->Now());
+        $this->ArmQuarterTimer();
+
+        $this->SetBuffer('Slow', '');
+        $this->SetBuffer('PriceHash', '');
+        $this->SetTimerInterval('SlowRefresh', max(10, $this->ReadPropertyInteger('SlowInterval')) * 1000);
+
+        if (count($variables) === 0) {
+            $this->SetStatus(104);
+        } elseif ($this->GetArchiveID() === 0) {
+            $this->SetStatus(201);
+        } else {
+            $this->SetStatus(102);
+        }
+
+        $this->RefreshSlowValues();
+        $this->UpdateVisualizationValue($this->GetFullUpdateMessage(true));
+    }
+
+    public function MessageSink($TimeStamp, $SenderID, $Message, $Data)
+    {
+        switch ($Message) {
+            case IPS_KERNELSTARTED:
+                $this->ApplyChanges();
+                break;
+            case VM_UPDATE:
+                if ($SenderID === $this->ReadPropertyInteger('GridPower')) {
+                    $this->IntegrateGrid($this->Now());
+                }
+                // Mehrere Änderungen innerhalb einer Sekunde zu einem Update bündeln
+                if ($this->GetBuffer('FlushPending') !== '1') {
+                    $this->SetBuffer('FlushPending', '1');
+                    $this->SetTimerInterval('FlushUpdate', 1000);
+                }
+                break;
+        }
+    }
+
+    public function RequestAction($Ident, $Value)
+    {
+        switch ($Ident) {
+            case 'FlushUpdate':
+                $this->SetTimerInterval('FlushUpdate', 0);
+                $this->SetBuffer('FlushPending', '');
+                $this->UpdateVisualizationValue($this->GetFullUpdateMessage(false));
+                break;
+
+            case 'SlowRefresh':
+                $this->RefreshSlowValues();
+                $this->UpdateVisualizationValue($this->GetFullUpdateMessage(false));
+                break;
+
+            case 'History':
+                $request = is_string($Value) ? json_decode($Value, true) : $Value;
+                if (is_array($request)) {
+                    $this->UpdateVisualizationValue(json_encode($this->BuildHistory($request)));
+                }
+                break;
+
+            case 'Refresh':
+                $this->UpdateVisualizationValue($this->GetFullUpdateMessage(true));
+                break;
+
+            case 'Quarter':
+                $this->IntegrateGrid($this->Now());
+                $this->ArmQuarterTimer();
+                $this->UpdateVisualizationValue($this->GetFullUpdateMessage(false));
+                break;
+
+            default:
+                throw new Exception('Invalid Ident: ' . $Ident);
+        }
+    }
+
+    public function GetVisualizationTile()
+    {
+        $head = $this->FontCss()
+            . '<style>:root{--top:' . max(0, $this->ReadPropertyInteger('TopOffset')) . 'px}</style>';
+        $initial = '<script>'
+            . 'window.EFV_LOGO=' . json_encode($this->GetLogoDataUri()) . ';'
+            . 'handleMessage(' . json_encode($this->GetFullUpdateMessage(true)) . ');'
+            . '</script>';
+        $html = (string) file_get_contents(__DIR__ . '/module.html');
+        return str_replace('<!--%%HEAD%%-->', $head, $html) . $initial;
+    }
+
+    /**
+     * Schrift Poppins wie bei den anderen Kachel-Modulen:
+     * lokal aus webfront/user/fonts (URL /user/fonts/), von Google Fonts oder Arial.
+     */
+    private function FontCss(): string
+    {
+        $mode = $this->ReadPropertyString('Font');
+        if ($mode === 'google') {
+            return "<style>@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap');</style>";
+        }
+        if ($mode !== 'lokal') {
+            return '';
+        }
+        $dir = IPS_GetKernelDir() . 'webfront' . DIRECTORY_SEPARATOR . 'user' . DIRECTORY_SEPARATOR . 'fonts' . DIRECTORY_SEPARATOR;
+        $cuts = [400 => 'Poppins-Regular', 600 => 'Poppins-SemiBold', 700 => 'Poppins-Bold'];
+        $formats = ['woff2' => 'woff2', 'woff' => 'woff', 'ttf' => 'truetype'];
+        $css = '';
+        foreach ($cuts as $weight => $base) {
+            foreach ($formats as $ext => $format) {
+                if (is_file($dir . $base . '.' . $ext)) {
+                    $css .= "@font-face{font-family:'Poppins';font-style:normal;font-weight:$weight;font-display:block;"
+                        . "src:local('" . str_replace('-', ' ', $base) . "'),local('$base'),"
+                        . "url('/user/fonts/" . rawurlencode($base . '.' . $ext) . "') format('$format');}";
+                    break;
+                }
+            }
+        }
+        return $css === '' ? '' : '<style>' . $css . '</style>';
+    }
+
+    // ---------------------------------------------------------------------
+    //  Konfiguration
+    // ---------------------------------------------------------------------
+
+    private function GetTransformers(): array
+    {
+        $list = json_decode($this->ReadPropertyString('Transformers'), true);
+        return is_array($list) ? array_values($list) : [];
+    }
+
+    private function GetWatchedVariables(): array
+    {
+        $ids = [
+            $this->ReadPropertyInteger('GridPower'),
+            $this->ReadPropertyInteger('GridApparent'),
+            $this->ReadPropertyInteger('GridEnergyImport'),
+            $this->ReadPropertyInteger('GridEnergyExport'),
+            $this->ReadPropertyInteger('TemperatureVariable'),
+            $this->ReadPropertyInteger('PriceMarketData'),
+            $this->ReadPropertyInteger('PriceCurrent')
+        ];
+        foreach ($this->GetTransformers() as $trafo) {
+            $ids[] = (int) ($trafo['Power'] ?? 0);
+            $ids[] = (int) ($trafo['Apparent'] ?? 0);
+            $ids[] = (int) ($trafo['Energy'] ?? 0);
+        }
+        $result = [];
+        foreach ($ids as $id) {
+            if ($id > 0 && IPS_VariableExists($id)) {
+                $result[$id] = $id;
+            }
+        }
+        return array_values($result);
+    }
+
+    /**
+     * Löst einen Knoten-Schlüssel (grid, t0..tn, temp) und eine Messgröße
+     * (P, S, E, EX, T) in Variable + Umrechnungsfaktor auf.
+     * Es werden ausschließlich konfigurierte Variablen herausgegeben.
+     */
+    private function ResolveSeries(string $key, string $metric): ?array
+    {
+        if ($key === 'temp') {
+            return ['id' => $this->ReadPropertyInteger('TemperatureVariable'), 'factor' => 1.0, 'unit' => '°C', 'kind' => 'line'];
+        }
+        if ($key === 'peak') {
+            return ['id' => (int) @$this->GetIDForIdent('Q15Last'), 'factor' => 1.0, 'unit' => 'kW', 'kind' => 'qbar'];
+        }
+        if ($key === 'grid') {
+            $sign = $this->ReadPropertyBoolean('GridInvert') ? -1.0 : 1.0;
+            $pu = $this->ReadPropertyFloat('GridPowerUnit');
+            $eu = $this->ReadPropertyFloat('GridEnergyUnit');
+            switch ($metric) {
+                case 'P':  return ['id' => $this->ReadPropertyInteger('GridPower'), 'factor' => $pu * $sign, 'unit' => 'kW', 'kind' => 'line'];
+                case 'S':  return ['id' => $this->ReadPropertyInteger('GridApparent'), 'factor' => $pu, 'unit' => 'kVA', 'kind' => 'line'];
+                case 'E':  return ['id' => $this->ReadPropertyInteger('GridEnergyImport'), 'factor' => $eu, 'unit' => 'kWh', 'kind' => 'bar'];
+                case 'EX': return ['id' => $this->ReadPropertyInteger('GridEnergyExport'), 'factor' => $eu, 'unit' => 'kWh', 'kind' => 'bar'];
+            }
+            return null;
+        }
+        if (preg_match('/^t(\d+)$/', $key, $m)) {
+            $list = $this->GetTransformers();
+            $trafo = $list[(int) $m[1]] ?? null;
+            if ($trafo === null) {
+                return null;
+            }
+            $pu = (float) ($trafo['PowerUnit'] ?? 1);
+            $eu = (float) ($trafo['EnergyUnit'] ?? 1);
+            switch ($metric) {
+                case 'P': return ['id' => (int) ($trafo['Power'] ?? 0), 'factor' => $pu, 'unit' => 'kW', 'kind' => 'line'];
+                case 'S': return ['id' => (int) ($trafo['Apparent'] ?? 0), 'factor' => $pu, 'unit' => 'kVA', 'kind' => 'line'];
+                case 'E': return ['id' => (int) ($trafo['Energy'] ?? 0), 'factor' => $eu, 'unit' => 'kWh', 'kind' => 'bar'];
+            }
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------------
+    //  Live-Werte
+    // ---------------------------------------------------------------------
+
+    private function GetFullUpdateMessage(bool $full): string
+    {
+        $slow = json_decode($this->GetBuffer('Slow'), true);
+        if (!is_array($slow)) {
+            $slow = [];
+        }
+
+        $sign = $this->ReadPropertyBoolean('GridInvert') ? -1.0 : 1.0;
+        $gpu = $this->ReadPropertyFloat('GridPowerUnit');
+        $geu = $this->ReadPropertyFloat('GridEnergyUnit');
+
+        $grid = [
+            'name'     => $this->ReadPropertyString('GridName'),
+            'P'        => $this->ReadScaled($this->ReadPropertyInteger('GridPower'), $gpu * $sign),
+            'S'        => $this->ReadScaled($this->ReadPropertyInteger('GridApparent'), $gpu),
+            'E'        => $this->ReadScaled($this->ReadPropertyInteger('GridEnergyImport'), $geu),
+            'EX'       => $this->ReadScaled($this->ReadPropertyInteger('GridEnergyExport'), $geu),
+            'Etoday'   => $slow['grid']['E'] ?? null,
+            'EXtoday'  => $slow['grid']['EX'] ?? null,
+            'nominal'  => $this->ReadPropertyFloat('GridNominal'),
+            'hasS'     => $this->ReadPropertyInteger('GridApparent') > 0,
+            'hasE'     => $this->ReadPropertyInteger('GridEnergyImport') > 0,
+            'hasEX'    => $this->ReadPropertyInteger('GridEnergyExport') > 0
+        ];
+
+        $trafos = [];
+        foreach ($this->GetTransformers() as $index => $trafo) {
+            $pu = (float) ($trafo['PowerUnit'] ?? 1);
+            $eu = (float) ($trafo['EnergyUnit'] ?? 1);
+            $trafos[] = [
+                'name'    => (string) ($trafo['Name'] ?? ('Trafo ' . ($index + 1))),
+                'P'       => $this->ReadScaled((int) ($trafo['Power'] ?? 0), $pu),
+                'S'       => $this->ReadScaled((int) ($trafo['Apparent'] ?? 0), $pu),
+                'E'       => $this->ReadScaled((int) ($trafo['Energy'] ?? 0), $eu),
+                'Etoday'  => $slow['t' . $index]['E'] ?? null,
+                'nominal' => (float) ($trafo['Nominal'] ?? 0),
+                'hasS'    => (int) ($trafo['Apparent'] ?? 0) > 0,
+                'hasE'    => (int) ($trafo['Energy'] ?? 0) > 0
+            ];
+        }
+
+        $tempID = $this->ReadPropertyInteger('TemperatureVariable');
+        $temp = [
+            'enabled' => $tempID > 0,
+            'value'   => $this->ReadScaled($tempID, 1.0),
+            'min'     => $slow['temp']['min'] ?? null,
+            'max'     => $slow['temp']['max'] ?? null
+        ];
+
+        $message = [
+            'peak'   => $this->GetPeakState(),
+            'type'   => 'state',
+            'now'    => time(),
+            'tz'     => (int) date('Z'),
+            'cfg'    => [
+                'title'      => $this->ReadPropertyString('Title'),
+                'showTitle'  => $this->ReadPropertyBoolean('ShowTitle'),
+                'slow'       => max(10, $this->ReadPropertyInteger('SlowInterval')),
+                'titleFlow'  => $this->ReadPropertyString('TitleFlow'),
+                'titleTemp'  => $this->ReadPropertyString('TitleTemperature'),
+                'titlePrice' => $this->ReadPropertyString('TitlePrice'),
+                'threshold'  => $this->ReadPropertyFloat('FlowThreshold'),
+                'pricePast'  => $this->ReadPropertyInteger('PricePastHours'),
+                'hasPrice'   => $this->ReadPropertyInteger('PriceMarketData') > 0 || $this->ReadPropertyInteger('PriceCurrent') > 0
+            ],
+            'grid'   => $grid,
+            'trafos' => $trafos,
+            'temp'   => $temp
+        ];
+
+        // Marktdaten nur mitsenden, wenn sie sich geändert haben (spart Bandbreite)
+        $price = $this->GetPriceData();
+        $hash = md5(json_encode($price));
+        if ($full || $hash !== $this->GetBuffer('PriceHash')) {
+            $message['price'] = $price;
+            $this->SetBuffer('PriceHash', $hash);
+        } else {
+            $message['priceCurrent'] = $price['current'];
+        }
+
+        return json_encode($message);
+    }
+
+    private function ReadScaled(int $variableID, float $factor): ?float
+    {
+        if ($variableID <= 0 || !IPS_VariableExists($variableID)) {
+            return null;
+        }
+        $value = GetValue($variableID);
+        if (!is_numeric($value)) {
+            return null;
+        }
+        return round((float) $value * $factor, 6);
+    }
+
+    // ---------------------------------------------------------------------
+    //  Strompreis (Symcon-Modul "Strompreis", Variable "Marktdaten")
+    // ---------------------------------------------------------------------
+
+    private function GetPriceData(): array
+    {
+        $factor = $this->ReadPropertyFloat('PriceUnitFactor');
+        $items = [];
+
+        $marketID = $this->ReadPropertyInteger('PriceMarketData');
+        if ($marketID > 0 && IPS_VariableExists($marketID)) {
+            $raw = json_decode((string) GetValue($marketID), true);
+            if (is_array($raw) && isset($raw['data']) && is_array($raw['data'])) {
+                $raw = $raw['data'];
+            }
+            if (is_array($raw)) {
+                foreach ($raw as $row) {
+                    if (!is_array($row)) {
+                        continue;
+                    }
+                    $start = $this->ParseTime($row['start'] ?? $row['start_timestamp'] ?? $row['startsAt'] ?? $row['from'] ?? null);
+                    $end = $this->ParseTime($row['end'] ?? $row['end_timestamp'] ?? $row['endsAt'] ?? $row['to'] ?? null);
+                    if (isset($row['price'])) {
+                        $value = (float) $row['price'] * $factor;
+                    } elseif (isset($row['total'])) {
+                        $value = (float) $row['total'] * $factor;
+                    } elseif (isset($row['marketprice'])) {
+                        $value = (float) $row['marketprice'] / 10; // aWATTar-Rohdaten: €/MWh
+                    } else {
+                        continue;
+                    }
+                    if ($start === null) {
+                        continue;
+                    }
+                    $items[] = [$start, $end, round($value, 3)];
+                }
+            }
+        }
+
+        usort($items, function ($a, $b)
+        {
+            return $a[0] <=> $b[0];
+        });
+        $count = count($items);
+        for ($i = 0; $i < $count; $i++) {
+            if ($items[$i][1] === null) {
+                $items[$i][1] = ($i + 1 < $count) ? $items[$i + 1][0] : $items[$i][0] + 3600;
+            }
+        }
+
+        $now = time();
+        $from = $now - $this->ReadPropertyInteger('PricePastHours') * 3600;
+        $future = $this->ReadPropertyInteger('PriceFutureHours');
+        $until = $future > 0 ? $now + $future * 3600 : PHP_INT_MAX;
+        $current = null;
+        $filtered = [];
+        foreach ($items as $item) {
+            if ($item[0] <= $now && $now < $item[1]) {
+                $current = $item[2];
+            }
+            if ($item[1] > $from && $item[0] < $until) {
+                $filtered[] = $item;
+            }
+        }
+
+        $currentID = $this->ReadPropertyInteger('PriceCurrent');
+        if ($currentID > 0 && IPS_VariableExists($currentID)) {
+            $current = round((float) GetValue($currentID), 3);
+        }
+
+        return ['items' => $filtered, 'current' => $current, 'unit' => 'ct'];
+    }
+
+    private function ParseTime($value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (is_numeric($value)) {
+            $ts = (float) $value;
+            return (int) ($ts > 100000000000 ? $ts / 1000 : $ts); // Millisekunden erkennen
+        }
+        $ts = strtotime((string) $value);
+        return $ts === false ? null : $ts;
+    }
+
+    // ---------------------------------------------------------------------
+    //  Archiv: Tageswerte (gecacht) und Verläufe
+    // ---------------------------------------------------------------------
+
+    private function GetArchiveID(): int
+    {
+        $list = IPS_GetInstanceListByModuleID(self::ARCHIVE_GUID);
+        return count($list) > 0 ? $list[0] : 0;
+    }
+
+    private function IsLogged(int $archiveID, int $variableID): bool
+    {
+        return $archiveID > 0 && $variableID > 0 && IPS_VariableExists($variableID)
+            && AC_GetLoggingStatus($archiveID, $variableID);
+    }
+
+    private function RefreshSlowValues(): void
+    {
+        $archiveID = $this->GetArchiveID();
+        $todayStart = mktime(0, 0, 0);
+        $slow = [];
+
+        $grid = $this->ResolveSeries('grid', 'E');
+        $slow['grid']['E'] = $this->EnergySince($archiveID, $grid, $todayStart);
+        $grid = $this->ResolveSeries('grid', 'EX');
+        $slow['grid']['EX'] = $this->EnergySince($archiveID, $grid, $todayStart);
+
+        foreach ($this->GetTransformers() as $index => $trafo) {
+            $slow['t' . $index]['E'] = $this->EnergySince($archiveID, $this->ResolveSeries('t' . $index, 'E'), $todayStart);
+        }
+
+        $tempID = $this->ReadPropertyInteger('TemperatureVariable');
+        if ($this->IsLogged($archiveID, $tempID)) {
+            $values = @AC_GetAggregatedValues($archiveID, $tempID, self::AGG_DAY, $todayStart, time(), 0);
+            if (is_array($values) && count($values) > 0) {
+                $slow['temp'] = ['min' => round((float) $values[0]['Min'], 2), 'max' => round((float) $values[0]['Max'], 2)];
+            }
+        }
+
+        $this->SetBuffer('Slow', json_encode($slow));
+    }
+
+    /** Verbrauch eines Zählers seit $start in kWh */
+    private function EnergySince(int $archiveID, ?array $series, int $start): ?float
+    {
+        if ($series === null || !$this->IsLogged($archiveID, $series['id'])) {
+            return null;
+        }
+        $id = $series['id'];
+        if (AC_GetAggregationType($archiveID, $id) === 1) {
+            // Zähler-Aggregation: Avg enthält den Verbrauch des Zeitraums
+            $values = @AC_GetAggregatedValues($archiveID, $id, self::AGG_DAY, $start, time(), 0);
+            if (!is_array($values)) {
+                return null;
+            }
+            $sum = 0.0;
+            foreach ($values as $row) {
+                $sum += (float) $row['Avg'];
+            }
+            return round($sum * $series['factor'], 3);
+        }
+        // Standard-Aggregation: aktueller Stand minus letzter Stand vor $start
+        $before = @AC_GetLoggedValues($archiveID, $id, 0, $start - 1, 1);
+        if (!is_array($before) || count($before) === 0) {
+            $before = @AC_GetLoggedValues($archiveID, $id, $start, time(), 0);
+            if (!is_array($before) || count($before) === 0) {
+                return null;
+            }
+            $before = [end($before)]; // ältester Wert des Tages
+        }
+        return round(((float) GetValue($id) - (float) $before[0]['Value']) * $series['factor'], 3);
+    }
+
+    /** Messgrößen, die für einen Knoten konfiguriert sind */
+    private function MetricsFor(string $key): array
+    {
+        if ($key === 'peak') {
+            $candidates = ['Q'];
+        } else {
+            $candidates = $key === 'temp' ? ['T'] : ($key === 'grid' ? ['P', 'S', 'E', 'EX'] : ['P', 'S', 'E']);
+        }
+        $result = [];
+        foreach ($candidates as $metric) {
+            $series = $this->ResolveSeries($key, $metric);
+            if ($series !== null && $series['id'] > 0 && IPS_VariableExists($series['id'])) {
+                $result[] = $metric;
+            }
+        }
+        return $result;
+    }
+
+    private function BuildHistory(array $request): array
+    {
+        $key = (string) ($request['key'] ?? '');
+        $range = (string) ($request['range'] ?? 'day');
+        $offset = min(0, (int) ($request['offset'] ?? 0));
+
+        // Zeitraum bestimmen
+        $y = (int) date('Y');
+        $m = (int) date('n');
+        $d = (int) date('j');
+        switch ($range) {
+            case 'week':
+                $dow = (int) date('N');
+                $from = mktime(0, 0, 0, $m, $d - ($dow - 1) + 7 * $offset, $y);
+                $to = mktime(0, 0, 0, $m, $d - ($dow - 1) + 7 * ($offset + 1), $y);
+                break;
+            case 'month':
+                $from = mktime(0, 0, 0, $m + $offset, 1, $y);
+                $to = mktime(0, 0, 0, $m + $offset + 1, 1, $y);
+                break;
+            default:
+                $range = 'day';
+                $from = mktime(0, 0, 0, $m, $d + $offset, $y);
+                $to = mktime(0, 0, 0, $m, $d + $offset + 1, $y);
+        }
+
+        $response = [
+            'type'   => 'history',
+            'rid'    => $request['rid'] ?? null,
+            'key'    => $key,
+            'range'  => $range,
+            'offset' => $offset,
+            'from'   => $from,
+            'to'     => $to,
+            'series' => []
+        ];
+
+        $archiveID = $this->GetArchiveID();
+        if ($archiveID === 0) {
+            return $response + ['error' => 'Kein Archiv vorhanden.'];
+        }
+        $queryTo = min($to, time());
+        foreach ($this->MetricsFor($key) as $metric) {
+            $response['series'][] = $this->BuildSeries($archiveID, $this->ResolveSeries($key, $metric), $metric, $range, $from, $queryTo);
+        }
+        if (count($response['series']) === 0) {
+            $response['error'] = 'Keine Variablen konfiguriert.';
+        }
+        if ($key === 'peak') {
+            $response['lines'] = $this->PeakReferenceLines();
+        }
+        return $response;
+    }
+
+    private function BuildSeries(int $archiveID, array $series, string $metric, string $range, int $from, int $queryTo): array
+    {
+        $result = ['metric' => $metric, 'kind' => $series['kind'], 'unit' => $series['unit'], 'points' => []];
+        $id = $series['id'];
+        if (!$this->IsLogged($archiveID, $id)) {
+            return $result + ['error' => 'Die Variable wird nicht im Archiv geloggt.'];
+        }
+        $factor = $series['factor'];
+        $points = [];
+
+        if ($series['kind'] === 'qbar') {
+            if ($range === 'day') {
+                // Einzelne Viertelstunden; der Wert wird kurz nach Intervallende geschrieben
+                $values = @AC_GetLoggedValues($archiveID, $id, $from + 1, $queryTo + 60, 0);
+                foreach (is_array($values) ? $values : [] as $row) {
+                    $start = self::QuarterStart((int) $row['TimeStamp']) - 900;
+                    if ($start >= $from && $start < $queryTo) {
+                        $points[] = [$start, round((float) $row['Value'], 3)];
+                    }
+                }
+            } else {
+                // Höchste Viertelstunde je Tag
+                $values = @AC_GetAggregatedValues($archiveID, $id, self::AGG_DAY, $from, $queryTo, 0);
+                foreach (is_array($values) ? $values : [] as $row) {
+                    $points[] = [(int) $row['TimeStamp'], round((float) $row['Max'], 3)];
+                }
+            }
+        } elseif ($series['kind'] === 'bar') {
+            // Wirkarbeit: Stunden (Tag) bzw. Tage (Woche/Monat)
+            $span = $range === 'day' ? self::AGG_HOUR : self::AGG_DAY;
+            $isCounter = AC_GetAggregationType($archiveID, $id) === 1;
+            $values = @AC_GetAggregatedValues($archiveID, $id, $span, $from, $queryTo, 0);
+            foreach (is_array($values) ? $values : [] as $row) {
+                $v = $isCounter ? (float) $row['Avg'] : ((float) $row['Max'] - (float) $row['Min']);
+                $points[] = [(int) $row['TimeStamp'], round($v * $factor, 3)];
+            }
+        } else {
+            // Leistung/Temperatur: 5 Minuten (Tag) bzw. Stunden (Woche/Monat), Ø mit Min/Max
+            $span = $range === 'day' ? self::AGG_5MIN : self::AGG_HOUR;
+            $values = @AC_GetAggregatedValues($archiveID, $id, $span, $from, $queryTo, 0);
+            foreach (is_array($values) ? $values : [] as $row) {
+                $avg = (float) $row['Avg'] * $factor;
+                $a = (float) $row['Min'] * $factor;
+                $b = (float) $row['Max'] * $factor;
+                $points[] = [(int) $row['TimeStamp'], round($avg, 3), round(min($a, $b), 3), round(max($a, $b), 3)];
+            }
+        }
+        usort($points, function ($a, $b)
+        {
+            return $a[0] <=> $b[0];
+        });
+        $result['points'] = $points;
+        return $result;
+    }
+
+    // ---------------------------------------------------------------------
+    //  Viertelstunden-Lastspitze
+    // ---------------------------------------------------------------------
+
+    /** Aktuelle Zeit (für Tests überschreibbar) */
+    protected function Now(): int
+    {
+        return time();
+    }
+
+    private static function QuarterStart(int $time): int
+    {
+        // Alle Zeitzonen-Versätze sind Vielfache von 15 Minuten
+        return intdiv($time, 900) * 900;
+    }
+
+    private function SetupPeakVariables(): void
+    {
+        if (!IPS_VariableProfileExists('EFV.kW')) {
+            IPS_CreateVariableProfile('EFV.kW', VARIABLETYPE_FLOAT);
+            IPS_SetVariableProfileDigits('EFV.kW', 2);
+            IPS_SetVariableProfileText('EFV.kW', '', ' kW');
+            IPS_SetVariableProfileIcon('EFV.kW', 'Electricity');
+        }
+        $this->RegisterVariableFloat('Q15Last', 'Viertelstunde (Mittelwert, letzte)', 'EFV.kW', 10);
+        $this->RegisterVariableFloat('Q15Projection', 'Viertelstunde Hochrechnung', 'EFV.kW', 11);
+        $this->RegisterVariableBoolean('Q15Warning', 'Lastspitze droht', '~Alert', 12);
+        $this->RegisterVariableFloat('PeakMonth', 'Lastspitze Monat', 'EFV.kW', 13);
+        $this->RegisterVariableInteger('PeakMonthTime', 'Lastspitze Monat Zeitpunkt', '~UnixTimestamp', 14);
+        $this->RegisterVariableFloat('PeakYear', 'Lastspitze Jahr', 'EFV.kW', 15);
+        $this->RegisterVariableInteger('PeakYearTime', 'Lastspitze Jahr Zeitpunkt', '~UnixTimestamp', 16);
+
+        // Die Viertelstundenwerte separat im Archiv aufzeichnen
+        $archiveID = $this->GetArchiveID();
+        $id = $this->GetIDForIdent('Q15Last');
+        if ($archiveID > 0 && !AC_GetLoggingStatus($archiveID, $id)) {
+            AC_SetLoggingStatus($archiveID, $id, true);
+            AC_SetAggregationType($archiveID, $id, 0);
+            IPS_ApplyChanges($archiveID);
+        }
+        $this->RecalculatePeaks();
+    }
+
+    private function GridPowerNow(): ?float
+    {
+        $sign = $this->ReadPropertyBoolean('GridInvert') ? -1.0 : 1.0;
+        return $this->ReadScaled($this->ReadPropertyInteger('GridPower'), $this->ReadPropertyFloat('GridPowerUnit') * $sign);
+    }
+
+    private function CounterNow(): ?float
+    {
+        if ($this->ReadPropertyString('PeakSource') !== 'counter') {
+            return null;
+        }
+        return $this->ReadScaled($this->ReadPropertyInteger('GridEnergyImport'), $this->ReadPropertyFloat('GridEnergyUnit'));
+    }
+
+    /** Zählerstand (kWh) zum Zeitpunkt $time aus dem Archiv, falls der Zähler geloggt wird */
+    private function CounterAt(int $time): ?float
+    {
+        if ($this->ReadPropertyString('PeakSource') !== 'counter') {
+            return null;
+        }
+        $id = $this->ReadPropertyInteger('GridEnergyImport');
+        $archiveID = $this->GetArchiveID();
+        if (!$this->IsLogged($archiveID, $id)) {
+            return null;
+        }
+        $values = @AC_GetLoggedValues($archiveID, $id, 0, $time, 1);
+        if (!is_array($values) || count($values) === 0 || $time - (int) $values[0]['TimeStamp'] > 300) {
+            return null;
+        }
+        return (float) $values[0]['Value'] * $this->ReadPropertyFloat('GridEnergyUnit');
+    }
+
+    private function NewInterval(int $start, ?float $power, ?float $counter): array
+    {
+        // e = Bezug in kWh, cov = erfasste Sekunden, c0 = Zählerstand am Intervallbeginn
+        return ['start' => $start, 'e' => 0.0, 'cov' => 0, 'ts' => $start, 'p' => $power, 'c0' => $counter];
+    }
+
+    /**
+     * Integriert die Netz-Wirkleistung (nur Bezug) bis $now und schließt
+     * abgelaufene Viertelstunden ab. Wird bei jeder Änderung der Netzleistung
+     * und vom Viertelstunden-Timer aufgerufen.
+     */
+    private function IntegrateGrid(int $now): void
+    {
+        if ($this->ReadPropertyInteger('GridPower') <= 0) {
+            return;
+        }
+        $semaphore = 'EFV_Q_' . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($semaphore, 3000)) {
+            return;
+        }
+        try {
+            $this->IntegrateGridLocked($now);
+        } finally {
+            IPS_SemaphoreLeave($semaphore);
+        }
+    }
+
+    private function IntegrateGridLocked(int $now): void
+    {
+        $power = $this->GridPowerNow();
+        $q = json_decode($this->GetBuffer('Q'), true);
+        if (!is_array($q) || !isset($q['start']) || $now - $q['ts'] > 900) {
+            // Erster Start oder Lücke über 15 Minuten: neu beginnen
+            $start = self::QuarterStart($now);
+            $q = $this->NewInterval($start, $power, $this->CounterAt($start));
+            $q['ts'] = $now;
+        }
+
+        while ($now >= $q['start'] + 900) {
+            $end = $q['start'] + 900;
+            $this->Accumulate($q, $end);
+            $this->FinishInterval($q, $end, $now);
+            $q = $this->NewInterval($end, $q['p'], ($now - $end <= 30) ? $this->CounterNow() : $this->CounterAt($end));
+        }
+        $this->Accumulate($q, $now);
+        if ($power !== null) {
+            $q['p'] = $power;
+        }
+        $this->SetBuffer('Q', json_encode($q));
+
+        // Hochrechnung und Warnung höchstens alle 10 Sekunden schreiben
+        if ($now - (int) $this->GetBuffer('QWrite') >= 10) {
+            $this->SetBuffer('QWrite', (string) $now);
+            $state = $this->GetPeakState();
+            $this->SetValue('Q15Projection', round((float) $state['proj'], 3));
+            $this->SetValue('Q15Warning', $state['level'] !== 'ok');
+        }
+    }
+
+    private function Accumulate(array &$q, int $until): void
+    {
+        $dt = $until - $q['ts'];
+        if ($dt > 0 && $q['p'] !== null) {
+            $q['e'] += max(0.0, (float) $q['p']) * $dt / 3600;
+            $q['cov'] += $dt;
+        }
+        if ($until > $q['ts']) {
+            $q['ts'] = $until;
+        }
+    }
+
+    private function FinishInterval(array $q, int $end, int $now): void
+    {
+        $value = null;
+        // Nur Intervalle aufzeichnen, die mindestens zu 90 % erfasst wurden
+        if ($q['cov'] < 810) {
+            $this->SendDebug('Lastspitze', 'Viertelstunde bis ' . date('H:i', $end) . ' unvollständig erfasst, nicht aufgezeichnet', 0);
+            return;
+        }
+        if ($q['c0'] !== null && $now - $end <= 30) {
+            $c1 = $this->CounterNow();
+            if ($c1 !== null && $c1 >= $q['c0']) {
+                $value = ($c1 - $q['c0']) / 0.25;
+            }
+        }
+        if ($value === null) {
+            $value = $q['e'] / 0.25;
+        }
+        $value = round($value, 3);
+        $this->SetValue('Q15Last', $value);
+
+        $today = json_decode($this->GetBuffer('QToday'), true);
+        if (!is_array($today) || $today['d'] !== date('Ymd', $end - 900) || $value > $today['v']) {
+            $this->SetBuffer('QToday', json_encode(['d' => date('Ymd', $end - 900), 'v' => $value, 't' => $end - 900]));
+        }
+
+        $month = date('Ym', $end - 1);
+        if (date('Ym', (int) $this->GetValue('PeakMonthTime')) !== $month || $value > $this->GetValue('PeakMonth')) {
+            $this->SetValue('PeakMonth', $value);
+            $this->SetValue('PeakMonthTime', $end - 900);
+        }
+        $year = date('Y', $end - 1);
+        if (date('Y', (int) $this->GetValue('PeakYearTime')) !== $year || $value > $this->GetValue('PeakYear')) {
+            $this->SetValue('PeakYear', $value);
+            $this->SetValue('PeakYearTime', $end - 900);
+        }
+    }
+
+    /** Monats- und Jahresspitze aus den archivierten Viertelstunden neu bestimmen */
+    private function RecalculatePeaks(): void
+    {
+        $archiveID = $this->GetArchiveID();
+        $id = $this->GetIDForIdent('Q15Last');
+        if (!$this->IsLogged($archiveID, $id)) {
+            return;
+        }
+        $now = $this->Now();
+        $monthStart = mktime(0, 0, 0, (int) date('n', $now), 1, (int) date('Y', $now));
+        $yearStart = mktime(0, 0, 0, 1, 1, (int) date('Y', $now));
+
+        $best = $this->MaxLogged($archiveID, $id, mktime(0, 0, 0, (int) date('n', $now), (int) date('j', $now), (int) date('Y', $now)), $now);
+        if ($best !== null) {
+            $this->SetBuffer('QToday', json_encode(['d' => date('Ymd', $best[0]), 'v' => $best[1], 't' => $best[0]]));
+        }
+        $best = $this->MaxLogged($archiveID, $id, $monthStart, $now);
+        if ($best !== null) {
+            $this->SetValue('PeakMonth', $best[1]);
+            $this->SetValue('PeakMonthTime', $best[0]);
+        }
+        // Jahr: Tag mit dem höchsten Wert suchen, dann den genauen Zeitpunkt
+        $days = @AC_GetAggregatedValues($archiveID, $id, self::AGG_DAY, $yearStart, $now, 0);
+        if (is_array($days) && count($days) > 0) {
+            $day = null;
+            foreach ($days as $row) {
+                if ($day === null || (float) $row['Max'] > (float) $day['Max']) {
+                    $day = $row;
+                }
+            }
+            $best = $this->MaxLogged($archiveID, $id, max($yearStart, (int) $day['TimeStamp']), min($now, (int) $day['TimeStamp'] + 86400 + 60));
+            if ($best !== null) {
+                $this->SetValue('PeakYear', $best[1]);
+                $this->SetValue('PeakYearTime', $best[0]);
+            }
+        }
+    }
+
+    /** [Intervallbeginn, Wert] des höchsten archivierten Viertelstundenwerts */
+    private function MaxLogged(int $archiveID, int $id, int $from, int $to): ?array
+    {
+        $values = @AC_GetLoggedValues($archiveID, $id, $from + 1, $to, 0);
+        $best = null;
+        foreach (is_array($values) ? $values : [] as $row) {
+            if ($best === null || (float) $row['Value'] > $best[1]) {
+                $best = [self::QuarterStart((int) $row['TimeStamp']) - 900, round((float) $row['Value'], 3)];
+            }
+        }
+        return $best;
+    }
+
+    private function ArmQuarterTimer(): void
+    {
+        if ($this->ReadPropertyInteger('GridPower') <= 0) {
+            $this->SetTimerInterval('Quarter', 0);
+            return;
+        }
+        // 1 Sekunde nach der nächsten Viertelstundengrenze
+        $next = self::QuarterStart($this->Now()) + 900 + 1;
+        $this->SetTimerInterval('Quarter', max(1, $next - $this->Now()) * 1000);
+    }
+
+    /** Referenz für Warnungen: Grenzwert aus dem Formular, sonst bisherige Jahresspitze */
+    private function PeakReference(): array
+    {
+        $limit = $this->ReadPropertyFloat('PeakLimit');
+        if ($limit > 0) {
+            return [$limit, 'Grenzwert'];
+        }
+        $year = $this->CurrentPeak('PeakYear', 'Y');
+        return [$year, 'Jahresspitze'];
+    }
+
+    /** Spitze nur liefern, wenn sie aus dem laufenden Monat bzw. Jahr stammt */
+    private function CurrentPeak(string $ident, string $format): ?float
+    {
+        $value = (float) @$this->GetValue($ident);
+        $time = (int) @$this->GetValue($ident . 'Time');
+        if ($value <= 0 || $time <= 0 || date($format, $time) !== date($format, $this->Now())) {
+            return null;
+        }
+        return round($value, 3);
+    }
+
+    private function PeakReferenceLines(): array
+    {
+        $lines = [];
+        $limit = $this->ReadPropertyFloat('PeakLimit');
+        if ($limit > 0) {
+            $lines[] = ['label' => 'Grenzwert', 'value' => $limit, 'color' => '#dc2626'];
+        }
+        $year = $this->CurrentPeak('PeakYear', 'Y');
+        if ($year !== null) {
+            $lines[] = ['label' => 'Jahresspitze', 'value' => $year, 'color' => '#d97706'];
+        }
+        return $lines;
+    }
+
+    private function GetPeakState(): ?array
+    {
+        if ($this->ReadPropertyInteger('GridPower') <= 0 || @$this->GetIDForIdent('Q15Last') === false) {
+            return null;
+        }
+        $now = $this->Now();
+        $q = json_decode($this->GetBuffer('Q'), true);
+        $start = self::QuarterStart($now);
+        $power = $this->GridPowerNow();
+        $p = max(0.0, (float) $power);
+        $e = 0.0;
+        $cov = 0;
+        if (is_array($q) && ($q['start'] ?? 0) === $start) {
+            $dt = max(0, $now - $q['ts']);
+            $e = $q['e'] + ($q['p'] !== null ? max(0.0, (float) $q['p']) * $dt / 3600 : 0);
+            $cov = $q['cov'] + $dt;
+            if ($q['c0'] !== null && ($c = $this->CounterNow()) !== null && $c >= $q['c0']) {
+                $e = $c - $q['c0'];
+            }
+        }
+        $elapsed = max(1, $now - $start);
+        $proj = ($e + $p * (900 - $elapsed) / 3600) / 0.25;
+        [$ref, $refLabel] = $this->PeakReference();
+        $warn = $this->ReadPropertyInteger('PeakWarnPercent') / 100;
+        $level = 'ok';
+        if ($ref !== null && $ref > 0) {
+            if ($proj >= $ref) {
+                $level = 'bad';
+            } elseif ($proj >= $ref * $warn) {
+                $level = 'warn';
+            }
+        }
+        $today = json_decode($this->GetBuffer('QToday'), true);
+        $todayValid = is_array($today) && $today['d'] === date('Ymd', $now);
+        $lastID = $this->GetIDForIdent('Q15Last');
+        $last = IPS_GetVariable($lastID);
+        return [
+            'start'     => $start,
+            'avg'       => $cov > 0 ? round($e / ($elapsed / 3600), 3) : null,
+            'proj'      => round($proj, 3),
+            'last'      => $last['VariableUpdated'] > 0 ? round((float) GetValue($lastID), 3) : null,
+            'lastTime'  => $last['VariableUpdated'] > 0 ? self::QuarterStart($last['VariableUpdated']) - 900 : null,
+            'today'     => $todayValid ? $today['v'] : null,
+            'todayTime' => $todayValid ? $today['t'] : null,
+            'month'     => $this->CurrentPeak('PeakMonth', 'Ym'),
+            'monthTime' => (int) $this->GetValue('PeakMonthTime'),
+            'year'      => $this->CurrentPeak('PeakYear', 'Y'),
+            'yearTime'  => (int) $this->GetValue('PeakYearTime'),
+            'ref'       => $ref,
+            'refLabel'  => $refLabel,
+            'warn'      => $warn,
+            'level'     => $level
+        ];
+    }
+
+    // ---------------------------------------------------------------------
+    //  Logo
+    // ---------------------------------------------------------------------
+
+    private function GetLogoDataUri(): string
+    {
+        $mediaID = $this->ReadPropertyInteger('LogoMedia');
+        if ($mediaID <= 0 || !IPS_MediaExists($mediaID)) {
+            return '';
+        }
+        $media = IPS_GetMedia($mediaID);
+        if ($media['MediaType'] !== MEDIATYPE_IMAGE) {
+            return '';
+        }
+        $extension = strtolower(pathinfo((string) $media['MediaFile'], PATHINFO_EXTENSION));
+        $mimeTypes = [
+            'png'  => 'image/png',
+            'jpg'  => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'gif'  => 'image/gif',
+            'svg'  => 'image/svg+xml',
+            'webp' => 'image/webp'
+        ];
+        $mime = $mimeTypes[$extension] ?? 'image/png';
+        $content = IPS_GetMediaContent($mediaID); // bereits Base64-kodiert
+        return $content === '' ? '' : 'data:' . $mime . ';base64,' . $content;
+    }
+}
