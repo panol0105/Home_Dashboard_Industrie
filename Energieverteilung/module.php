@@ -28,8 +28,9 @@ class Energieverteilung extends IPSModule
         $this->RegisterPropertyInteger('GridApparent', 0);
         $this->RegisterPropertyInteger('GridEnergyImport', 0);
         $this->RegisterPropertyInteger('GridEnergyExport', 0);
-        $this->RegisterPropertyFloat('GridPowerUnit', 1.0);
-        $this->RegisterPropertyFloat('GridEnergyUnit', 1.0);
+        // Einheiten: 0 = automatisch aus Profil/Darstellung der Variable
+        $this->RegisterPropertyFloat('GridPowerUnit', 0.0);
+        $this->RegisterPropertyFloat('GridEnergyUnit', 0.0);
         $this->RegisterPropertyFloat('GridNominal', 0.0);
         $this->RegisterPropertyBoolean('GridInvert', false);
 
@@ -41,8 +42,8 @@ class Energieverteilung extends IPSModule
                 'Power'      => 0,
                 'Apparent'   => 0,
                 'Energy'     => 0,
-                'PowerUnit'  => 1,
-                'EnergyUnit' => 1,
+                'PowerUnit'  => 0,
+                'EnergyUnit' => 0,
                 'Nominal'    => 0
             ];
         }
@@ -140,7 +141,7 @@ class Energieverteilung extends IPSModule
                 $this->ApplyChanges();
                 break;
             case VM_UPDATE:
-                if ($SenderID === $this->ReadPropertyInteger('GridPower')) {
+                if (in_array($SenderID, array_column($this->GridParts('P')['parts'], 0), true)) {
                     $this->IntegrateGrid($this->Now());
                 }
                 // Mehrere Änderungen innerhalb einer Sekunde zu einem Update bündeln
@@ -175,6 +176,11 @@ class Energieverteilung extends IPSModule
 
             case 'Refresh':
                 $this->UpdateVisualizationValue($this->GetFullUpdateMessage(true));
+                break;
+
+            case 'ResetPeak':
+                $this->ResetPeak();
+                $this->UpdateVisualizationValue($this->GetFullUpdateMessage(false));
                 break;
 
             case 'Quarter':
@@ -279,16 +285,14 @@ class Energieverteilung extends IPSModule
             return ['id' => (int) @$this->GetIDForIdent('Q15Last'), 'factor' => 1.0, 'unit' => 'kW', 'kind' => 'qbar'];
         }
         if ($key === 'grid') {
-            $sign = $this->ReadPropertyBoolean('GridInvert') ? -1.0 : 1.0;
-            $pu = $this->ReadPropertyFloat('GridPowerUnit');
-            $eu = $this->ReadPropertyFloat('GridEnergyUnit');
-            switch ($metric) {
-                case 'P':  return ['id' => $this->ReadPropertyInteger('GridPower'), 'factor' => $pu * $sign, 'unit' => 'kW', 'kind' => 'line'];
-                case 'S':  return ['id' => $this->ReadPropertyInteger('GridApparent'), 'factor' => $pu, 'unit' => 'kVA', 'kind' => 'line'];
-                case 'E':  return ['id' => $this->ReadPropertyInteger('GridEnergyImport'), 'factor' => $eu, 'unit' => 'kWh', 'kind' => 'bar'];
-                case 'EX': return ['id' => $this->ReadPropertyInteger('GridEnergyExport'), 'factor' => $eu, 'unit' => 'kWh', 'kind' => 'bar'];
+            $meta = ['P' => ['kW', 'line'], 'S' => ['kVA', 'line'], 'E' => ['kWh', 'bar'], 'EX' => ['kWh', 'bar']];
+            if (!isset($meta[$metric])) {
+                return null;
             }
-            return null;
+            $source = $this->GridParts($metric);
+            $first = $source['parts'][0] ?? [0, 1.0];
+            return ['id' => $first[0], 'factor' => $first[1], 'parts' => $source['parts'], 'calc' => $source['calc'],
+                'unit' => $meta[$metric][0], 'kind' => $meta[$metric][1]];
         }
         if (preg_match('/^t(\d+)$/', $key, $m)) {
             $list = $this->GetTransformers();
@@ -296,15 +300,165 @@ class Energieverteilung extends IPSModule
             if ($trafo === null) {
                 return null;
             }
-            $pu = (float) ($trafo['PowerUnit'] ?? 1);
-            $eu = (float) ($trafo['EnergyUnit'] ?? 1);
-            switch ($metric) {
-                case 'P': return ['id' => (int) ($trafo['Power'] ?? 0), 'factor' => $pu, 'unit' => 'kW', 'kind' => 'line'];
-                case 'S': return ['id' => (int) ($trafo['Apparent'] ?? 0), 'factor' => $pu, 'unit' => 'kVA', 'kind' => 'line'];
-                case 'E': return ['id' => (int) ($trafo['Energy'] ?? 0), 'factor' => $eu, 'unit' => 'kWh', 'kind' => 'bar'];
+            $columns = ['P' => ['Power', 'PowerUnit', 'kW', 'line'], 'S' => ['Apparent', 'PowerUnit', 'kVA', 'line'], 'E' => ['Energy', 'EnergyUnit', 'kWh', 'bar']];
+            if (isset($columns[$metric])) {
+                [$column, $unitColumn, $unit, $kind] = $columns[$metric];
+                $id = (int) ($trafo[$column] ?? 0);
+                return ['id' => $id, 'factor' => $this->Factor($id, $trafo[$unitColumn] ?? 0), 'unit' => $unit, 'kind' => $kind];
             }
         }
         return null;
+    }
+
+    /**
+     * Quelle eines Netzwerts: die konfigurierte Netzvariable oder, wenn keine
+     * zugewiesen ist bzw. sie nicht mehr existiert, die Summe der Trafo-Variablen.
+     * Rückgabe: parts = [[VariablenID, Faktor], ...], calc = aus Trafos berechnet
+     */
+    private function GridParts(string $metric): array
+    {
+        $sign = $this->ReadPropertyBoolean('GridInvert') ? -1.0 : 1.0;
+        $map = [
+            'P'  => ['GridPower', 'GridPowerUnit', $sign, 'Power', 'PowerUnit'],
+            'S'  => ['GridApparent', 'GridPowerUnit', 1.0, 'Apparent', 'PowerUnit'],
+            'E'  => ['GridEnergyImport', 'GridEnergyUnit', 1.0, 'Energy', 'EnergyUnit'],
+            'EX' => ['GridEnergyExport', 'GridEnergyUnit', 1.0, null, null]
+        ];
+        if (!isset($map[$metric])) {
+            return ['parts' => [], 'calc' => false];
+        }
+        [$property, $unitProperty, $sign, $column, $unitColumn] = $map[$metric];
+        $id = $this->ReadPropertyInteger($property);
+        if ($id > 0 && IPS_VariableExists($id)) {
+            return ['parts' => [[$id, $this->Factor($id, $this->ReadPropertyFloat($unitProperty)) * $sign]], 'calc' => false];
+        }
+        $parts = [];
+        if ($column !== null) {
+            foreach ($this->GetTransformers() as $trafo) {
+                $tid = (int) ($trafo[$column] ?? 0);
+                if ($tid > 0 && IPS_VariableExists($tid)) {
+                    $parts[] = [$tid, $this->Factor($tid, $trafo[$unitColumn] ?? 0)];
+                }
+            }
+        }
+        return ['parts' => $parts, 'calc' => count($parts) > 0];
+    }
+
+    private function ReadSeries(?array $series): ?float
+    {
+        return $series === null ? null : $this->ReadScaled($series['id'], $series['factor']);
+    }
+
+    // ---------------------------------------------------------------------
+    //  Einheiten
+    // ---------------------------------------------------------------------
+
+    /** Umrechnungsfaktor nach kW/kVA/kWh: eingestellt (> 0) oder automatisch erkannt */
+    private function Factor(int $variableID, $configured): float
+    {
+        $configured = (float) $configured;
+        if ($configured > 0) {
+            return $configured;
+        }
+        return $this->DetectFactor($variableID) ?? 1.0;
+    }
+
+    /** Faktor aus der Einheit im Profil bzw. in der Darstellung der Variable (W -> 0,001, kW -> 1, MW -> 1000) */
+    private function DetectFactor(int $variableID): ?float
+    {
+        $suffix = $this->VariableSuffix($variableID);
+        if ($suffix === null || !preg_match('/^(G|M|k)?(W|Wh|VA|VAh|var|varh)$/', trim($suffix), $m)) {
+            return null;
+        }
+        return ['' => 0.001, 'k' => 1.0, 'M' => 1000.0, 'G' => 1000000.0][$m[1]];
+    }
+
+    private function VariableSuffix(int $variableID): ?string
+    {
+        if ($variableID <= 0 || !IPS_VariableExists($variableID)) {
+            return null;
+        }
+        $variable = IPS_GetVariable($variableID);
+        // Symcon 8: Darstellung (Presentation) mit Suffix
+        foreach (['VariableCustomPresentation', 'VariablePresentation'] as $field) {
+            if (isset($variable[$field]['SUFFIX']) && trim((string) $variable[$field]['SUFFIX']) !== '') {
+                return (string) $variable[$field]['SUFFIX'];
+            }
+        }
+        $profile = ($variable['VariableCustomProfile'] ?? '') !== '' ? $variable['VariableCustomProfile'] : ($variable['VariableProfile'] ?? '');
+        if ($profile !== '' && IPS_VariableProfileExists($profile)) {
+            return (string) IPS_GetVariableProfile($profile)['Suffix'];
+        }
+        return null;
+    }
+
+    private static function UnitName(float $factor, string $base): string
+    {
+        $prefix = [ '0.001' => '', '1' => 'k', '1000' => 'M', '1000000' => 'G'];
+        return ($prefix[(string) $factor] ?? '?') . $base;
+    }
+
+    /** Hinweise für das Formular: eingestellte Einheit passt nicht zur Variable */
+    private function UnitWarnings(): array
+    {
+        $checks = [];
+        $label = $this->ReadPropertyString('GridName');
+        $checks[] = [$label . ' – Wirkleistung', $this->ReadPropertyInteger('GridPower'), $this->ReadPropertyFloat('GridPowerUnit'), 'W'];
+        $checks[] = [$label . ' – Scheinleistung', $this->ReadPropertyInteger('GridApparent'), $this->ReadPropertyFloat('GridPowerUnit'), 'VA'];
+        $checks[] = [$label . ' – Wirkarbeit Bezug', $this->ReadPropertyInteger('GridEnergyImport'), $this->ReadPropertyFloat('GridEnergyUnit'), 'Wh'];
+        $checks[] = [$label . ' – Wirkarbeit Einspeisung', $this->ReadPropertyInteger('GridEnergyExport'), $this->ReadPropertyFloat('GridEnergyUnit'), 'Wh'];
+        foreach ($this->GetTransformers() as $index => $trafo) {
+            $name = (string) ($trafo['Name'] ?? ('Trafo ' . ($index + 1)));
+            $checks[] = [$name . ' – Wirkleistung', (int) ($trafo['Power'] ?? 0), (float) ($trafo['PowerUnit'] ?? 0), 'W'];
+            $checks[] = [$name . ' – Scheinleistung', (int) ($trafo['Apparent'] ?? 0), (float) ($trafo['PowerUnit'] ?? 0), 'VA'];
+            $checks[] = [$name . ' – Wirkarbeit', (int) ($trafo['Energy'] ?? 0), (float) ($trafo['EnergyUnit'] ?? 0), 'Wh'];
+        }
+        $warnings = [];
+        foreach ($checks as [$caption, $id, $configured, $base]) {
+            if ($id <= 0 || !IPS_VariableExists($id)) {
+                continue;
+            }
+            $detected = $this->DetectFactor($id);
+            if ($configured > 0 && $detected !== null && abs($detected - $configured) > 1e-9) {
+                $warnings[] = '⚠ ' . $caption . ': Variable liefert ' . self::UnitName($detected, $base) . ', eingestellt ist ' . self::UnitName($configured, $base)
+                    . ' – auf „Automatisch“ oder ' . self::UnitName($detected, $base) . ' stellen.';
+            } elseif ($configured <= 0 && $detected === null) {
+                $warnings[] = 'ℹ ' . $caption . ': Einheit nicht erkennbar (kein Profil mit W/kW/MW) – es wird k' . $base . ' angenommen.';
+            }
+        }
+        return $warnings;
+    }
+
+    public function GetConfigurationForm()
+    {
+        $form = json_decode((string) file_get_contents(__DIR__ . '/form.json'), true);
+        $warnings = $this->UnitWarnings();
+        if (count($warnings) > 0) {
+            $items = [];
+            foreach ($warnings as $warning) {
+                $items[] = ['type' => 'Label', 'caption' => $warning];
+            }
+            array_unshift($form['elements'], ['type' => 'ExpansionPanel', 'caption' => 'Einheiten prüfen (' . count($warnings) . ')', 'expanded' => true, 'items' => $items]);
+        }
+        return json_encode($form);
+    }
+
+    /** Summe der aktuellen Werte; null, wenn kein Teil einen Wert liefert */
+    private function ReadParts(array $parts): ?float
+    {
+        $sum = null;
+        foreach ($parts as $part) {
+            $value = $this->ReadScaled($part[0], $part[1]);
+            if ($value !== null) {
+                $sum = ($sum ?? 0.0) + $value;
+            }
+        }
+        return $sum === null ? null : round($sum, 6);
+    }
+
+    private function HasGridPower(): bool
+    {
+        return count($this->GridParts('P')['parts']) > 0;
     }
 
     // ---------------------------------------------------------------------
@@ -318,33 +472,34 @@ class Energieverteilung extends IPSModule
             $slow = [];
         }
 
-        $sign = $this->ReadPropertyBoolean('GridInvert') ? -1.0 : 1.0;
-        $gpu = $this->ReadPropertyFloat('GridPowerUnit');
-        $geu = $this->ReadPropertyFloat('GridEnergyUnit');
-
+        // Netzwerte: gemessen oder, falls nicht zugewiesen, Summe der Trafos
+        $gP = $this->GridParts('P');
+        $gS = $this->GridParts('S');
+        $gE = $this->GridParts('E');
+        $gEX = $this->GridParts('EX');
         $grid = [
             'name'     => $this->ReadPropertyString('GridName'),
-            'P'        => $this->ReadScaled($this->ReadPropertyInteger('GridPower'), $gpu * $sign),
-            'S'        => $this->ReadScaled($this->ReadPropertyInteger('GridApparent'), $gpu),
-            'E'        => $this->ReadScaled($this->ReadPropertyInteger('GridEnergyImport'), $geu),
-            'EX'       => $this->ReadScaled($this->ReadPropertyInteger('GridEnergyExport'), $geu),
+            'P'        => $this->ReadParts($gP['parts']),
+            'S'        => $this->ReadParts($gS['parts']),
+            'E'        => $this->ReadParts($gE['parts']),
+            'EX'       => $this->ReadParts($gEX['parts']),
+            'calc'     => ['P' => $gP['calc'], 'S' => $gS['calc'], 'E' => $gE['calc']],
             'Etoday'   => $slow['grid']['E'] ?? null,
             'EXtoday'  => $slow['grid']['EX'] ?? null,
             'nominal'  => $this->ReadPropertyFloat('GridNominal'),
-            'hasS'     => $this->ReadPropertyInteger('GridApparent') > 0,
-            'hasE'     => $this->ReadPropertyInteger('GridEnergyImport') > 0,
-            'hasEX'    => $this->ReadPropertyInteger('GridEnergyExport') > 0
+            'hasS'     => count($gS['parts']) > 0,
+            'hasE'     => count($gE['parts']) > 0,
+            'hasEX'    => count($gEX['parts']) > 0
         ];
 
         $trafos = [];
         foreach ($this->GetTransformers() as $index => $trafo) {
-            $pu = (float) ($trafo['PowerUnit'] ?? 1);
-            $eu = (float) ($trafo['EnergyUnit'] ?? 1);
+            $key = 't' . $index;
             $trafos[] = [
                 'name'    => (string) ($trafo['Name'] ?? ('Trafo ' . ($index + 1))),
-                'P'       => $this->ReadScaled((int) ($trafo['Power'] ?? 0), $pu),
-                'S'       => $this->ReadScaled((int) ($trafo['Apparent'] ?? 0), $pu),
-                'E'       => $this->ReadScaled((int) ($trafo['Energy'] ?? 0), $eu),
+                'P'       => $this->ReadSeries($this->ResolveSeries($key, 'P')),
+                'S'       => $this->ReadSeries($this->ResolveSeries($key, 'S')),
+                'E'       => $this->ReadSeries($this->ResolveSeries($key, 'E')),
                 'Etoday'  => $slow['t' . $index]['E'] ?? null,
                 'nominal' => (float) ($trafo['Nominal'] ?? 0),
                 'hasS'    => (int) ($trafo['Apparent'] ?? 0) > 0,
@@ -537,6 +692,18 @@ class Energieverteilung extends IPSModule
     /** Verbrauch eines Zählers seit $start in kWh */
     private function EnergySince(int $archiveID, ?array $series, int $start): ?float
     {
+        if ($series !== null && !empty($series['calc'])) {
+            // Summe der Trafos: nur vollständig, wenn jeder Trafo-Zähler geliefert hat
+            $sum = 0.0;
+            foreach ($series['parts'] as $part) {
+                $value = $this->EnergySince($archiveID, ['id' => $part[0], 'factor' => $part[1]], $start);
+                if ($value === null) {
+                    return null;
+                }
+                $sum += $value;
+            }
+            return round($sum, 3);
+        }
         if ($series === null || !$this->IsLogged($archiveID, $series['id'])) {
             return null;
         }
@@ -576,7 +743,9 @@ class Energieverteilung extends IPSModule
         $result = [];
         foreach ($candidates as $metric) {
             $series = $this->ResolveSeries($key, $metric);
-            if ($series !== null && $series['id'] > 0 && IPS_VariableExists($series['id'])) {
+            if ($series !== null && isset($series['parts']) && count($series['parts']) > 0) {
+                $result[] = $metric;
+            } elseif ($series !== null && !isset($series['parts']) && $series['id'] > 0 && IPS_VariableExists($series['id'])) {
                 $result[] = $metric;
             }
         }
@@ -639,6 +808,9 @@ class Energieverteilung extends IPSModule
 
     private function BuildSeries(int $archiveID, array $series, string $metric, string $range, int $from, int $queryTo): array
     {
+        if (!empty($series['calc'])) {
+            return $this->BuildSumSeries($archiveID, $series, $metric, $range, $from, $queryTo);
+        }
         $result = ['metric' => $metric, 'kind' => $series['kind'], 'unit' => $series['unit'], 'points' => []];
         $id = $series['id'];
         if (!$this->IsLogged($archiveID, $id)) {
@@ -692,6 +864,44 @@ class Energieverteilung extends IPSModule
         return $result;
     }
 
+    /** Verlauf als Summe mehrerer Variablen (Netz aus der Summe der Trafos) */
+    private function BuildSumSeries(int $archiveID, array $series, string $metric, string $range, int $from, int $queryTo): array
+    {
+        $result = ['metric' => $metric, 'kind' => $series['kind'], 'unit' => $series['unit'], 'calc' => true, 'points' => []];
+        $sum = [];
+        $count = [];
+        foreach ($series['parts'] as $part) {
+            $single = $this->BuildSeries($archiveID, ['id' => $part[0], 'factor' => $part[1], 'kind' => $series['kind'], 'unit' => $series['unit']],
+                $metric, $range, $from, $queryTo);
+            if (isset($single['error'])) {
+                return $result + ['error' => 'Summe der Trafos: ' . IPS_GetName($part[0]) . ' (#' . $part[0] . ') wird nicht im Archiv geloggt.'];
+            }
+            foreach ($single['points'] as $point) {
+                $ts = $point[0];
+                if (!isset($sum[$ts])) {
+                    $sum[$ts] = array_fill(0, count($point) - 1, 0.0);
+                    $count[$ts] = 0;
+                }
+                for ($i = 1; $i < count($point); $i++) {
+                    $sum[$ts][$i - 1] += $point[$i];
+                }
+                $count[$ts]++;
+            }
+        }
+        // Nur Zeitpunkte, zu denen alle Trafos Werte haben
+        $total = count($series['parts']);
+        ksort($sum);
+        foreach ($sum as $ts => $values) {
+            if ($count[$ts] === $total) {
+                $result['points'][] = array_merge([$ts], array_map(function ($v)
+                {
+                    return round($v, 3);
+                }, $values));
+            }
+        }
+        return $result;
+    }
+
     // ---------------------------------------------------------------------
     //  Viertelstunden-Lastspitze
     // ---------------------------------------------------------------------
@@ -737,8 +947,7 @@ class Energieverteilung extends IPSModule
 
     private function GridPowerNow(): ?float
     {
-        $sign = $this->ReadPropertyBoolean('GridInvert') ? -1.0 : 1.0;
-        return $this->ReadScaled($this->ReadPropertyInteger('GridPower'), $this->ReadPropertyFloat('GridPowerUnit') * $sign);
+        return $this->ReadParts($this->GridParts('P')['parts']);
     }
 
     private function CounterNow(): ?float
@@ -746,7 +955,14 @@ class Energieverteilung extends IPSModule
         if ($this->ReadPropertyString('PeakSource') !== 'counter') {
             return null;
         }
-        return $this->ReadScaled($this->ReadPropertyInteger('GridEnergyImport'), $this->ReadPropertyFloat('GridEnergyUnit'));
+        $parts = $this->GridParts('E')['parts'];
+        // Bei mehreren Zählern nur, wenn alle einen Wert liefern
+        foreach ($parts as $part) {
+            if ($this->ReadScaled($part[0], $part[1]) === null) {
+                return null;
+            }
+        }
+        return count($parts) > 0 ? $this->ReadParts($parts) : null;
     }
 
     /** Zählerstand (kWh) zum Zeitpunkt $time aus dem Archiv, falls der Zähler geloggt wird */
@@ -755,16 +971,23 @@ class Energieverteilung extends IPSModule
         if ($this->ReadPropertyString('PeakSource') !== 'counter') {
             return null;
         }
-        $id = $this->ReadPropertyInteger('GridEnergyImport');
+        $parts = $this->GridParts('E')['parts'];
         $archiveID = $this->GetArchiveID();
-        if (!$this->IsLogged($archiveID, $id)) {
+        if (count($parts) === 0) {
             return null;
         }
-        $values = @AC_GetLoggedValues($archiveID, $id, 0, $time, 1);
-        if (!is_array($values) || count($values) === 0 || $time - (int) $values[0]['TimeStamp'] > 300) {
-            return null;
+        $sum = 0.0;
+        foreach ($parts as $part) {
+            if (!$this->IsLogged($archiveID, $part[0])) {
+                return null;
+            }
+            $values = @AC_GetLoggedValues($archiveID, $part[0], 0, $time, 1);
+            if (!is_array($values) || count($values) === 0 || $time - (int) $values[0]['TimeStamp'] > 300) {
+                return null;
+            }
+            $sum += (float) $values[0]['Value'] * $part[1];
         }
-        return (float) $values[0]['Value'] * $this->ReadPropertyFloat('GridEnergyUnit');
+        return $sum;
     }
 
     private function NewInterval(int $start, ?float $power, ?float $counter): array
@@ -780,7 +1003,7 @@ class Energieverteilung extends IPSModule
      */
     private function IntegrateGrid(int $now): void
     {
-        if ($this->ReadPropertyInteger('GridPower') <= 0) {
+        if (!$this->HasGridPower()) {
             return;
         }
         $semaphore = 'EFV_Q_' . $this->InstanceID;
@@ -875,6 +1098,27 @@ class Energieverteilung extends IPSModule
         }
     }
 
+    /** Aufgezeichnete Viertelstunden und Spitzen löschen (z. B. nach falscher Einheit) */
+    private function ResetPeak(): void
+    {
+        foreach (['Q15Last', 'Q15Projection', 'PeakMonth', 'PeakYear'] as $ident) {
+            $this->SetValue($ident, 0.0);
+        }
+        $this->SetValue('PeakMonthTime', 0);
+        $this->SetValue('PeakYearTime', 0);
+        $this->SetValue('Q15Warning', false);
+        // erst danach löschen, damit auch der eben geschriebene Nullwert entfernt wird
+        $archiveID = $this->GetArchiveID();
+        if ($archiveID > 0) {
+            AC_DeleteVariableData($archiveID, $this->GetIDForIdent('Q15Last'), 0, time() + 60);
+            @AC_ReAggregateVariable($archiveID, $this->GetIDForIdent('Q15Last'));
+        }
+        $this->SetBuffer('QToday', '');
+        $this->SetBuffer('Q', '');
+        $this->IntegrateGrid($this->Now());
+        echo 'Aufzeichnung der Lastspitze gelöscht.';
+    }
+
     /** Monats- und Jahresspitze aus den archivierten Viertelstunden neu bestimmen */
     private function RecalculatePeaks(): void
     {
@@ -919,7 +1163,7 @@ class Energieverteilung extends IPSModule
         $values = @AC_GetLoggedValues($archiveID, $id, $from + 1, $to, 0);
         $best = null;
         foreach (is_array($values) ? $values : [] as $row) {
-            if ($best === null || (float) $row['Value'] > $best[1]) {
+            if ((float) $row['Value'] > 0 && ($best === null || (float) $row['Value'] > $best[1])) {
                 $best = [self::QuarterStart((int) $row['TimeStamp']) - 900, round((float) $row['Value'], 3)];
             }
         }
@@ -928,7 +1172,7 @@ class Energieverteilung extends IPSModule
 
     private function ArmQuarterTimer(): void
     {
-        if ($this->ReadPropertyInteger('GridPower') <= 0) {
+        if (!$this->HasGridPower()) {
             $this->SetTimerInterval('Quarter', 0);
             return;
         }
@@ -975,7 +1219,7 @@ class Energieverteilung extends IPSModule
 
     private function GetPeakState(): ?array
     {
-        if ($this->ReadPropertyInteger('GridPower') <= 0 || @$this->GetIDForIdent('Q15Last') === false) {
+        if (!$this->HasGridPower() || @$this->GetIDForIdent('Q15Last') === false) {
             return null;
         }
         $now = $this->Now();
@@ -1006,14 +1250,14 @@ class Energieverteilung extends IPSModule
             }
         }
         $today = json_decode($this->GetBuffer('QToday'), true);
-        $todayValid = is_array($today) && $today['d'] === date('Ymd', $now);
+        $todayValid = is_array($today) && $today['d'] === date('Ymd', $now) && $today['v'] > 0;
         $lastID = $this->GetIDForIdent('Q15Last');
         $last = IPS_GetVariable($lastID);
         return [
             'start'     => $start,
             'avg'       => $cov > 0 ? round($e / ($elapsed / 3600), 3) : null,
             'proj'      => round($proj, 3),
-            'last'      => $last['VariableUpdated'] > 0 ? round((float) GetValue($lastID), 3) : null,
+            'last'      => $last['VariableUpdated'] > 0 && (float) GetValue($lastID) > 0 ? round((float) GetValue($lastID), 3) : null,
             'lastTime'  => $last['VariableUpdated'] > 0 ? self::QuarterStart($last['VariableUpdated']) - 900 : null,
             'today'     => $todayValid ? $today['v'] : null,
             'todayTime' => $todayValid ? $today['t'] : null,

@@ -1,7 +1,9 @@
 <!--%%HEAD%%-->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 html { --top: 46px; }   /* Standard; der Wert aus dem Formular (:root) hat Vorrang */
 html, body { margin: 0; padding: 0; background: rgb(240,240,240); height: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { overflow: auto; }
 .ev {
     font-family: 'Poppins', Arial, sans-serif; color: #54575A; background: rgb(240,240,240);
@@ -30,7 +32,7 @@ body { overflow: auto; }
 /* Raster */
 .ev-grid { flex: 1; min-height: 0; display: grid; gap: 12px;
     grid-template-columns: minmax(0, 1fr) 340px;
-    grid-template-rows: auto minmax(0, 1fr) minmax(210px, .72fr);
+    grid-template-rows: auto minmax(min-content, 1fr) minmax(210px, .72fr);
     grid-template-areas: "flow temp" "flow peak" "price price"; }
 #k-flow { grid-area: flow; min-height: 380px; } #k-temp { grid-area: temp; } #k-peak { grid-area: peak; } #k-price { grid-area: price; }
 @media (max-width: 1100px) {
@@ -46,6 +48,7 @@ body { overflow: auto; }
 /* Karten */
 .ev-card { position: relative; background: #fff; border: 1px solid #e1e8f0; border-radius: 14px; padding: 14px 16px;
     box-shadow: 0 2px 8px rgba(15,23,42,.035); min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#k-temp > *, #k-peak > * { flex-shrink: 0; }
 .ev-card.klick { cursor: pointer; }
 .ev-card:focus { outline: none; }
 .ev-card:focus-visible { box-shadow: inset 0 0 0 2px rgba(37,99,235,.45); }
@@ -54,7 +57,7 @@ body { overflow: auto; }
 .ev-h > span { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
 .ev-zoom { font-weight: 400; opacity: .55; margin-left: 6px; }
 .ev-label { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ev-big { font-size: 46px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ev-big { font-size: 46px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ev-big small { font-size: 20px; font-weight: 600; margin-left: 6px; }
 .ev-hostline { font-size: 12px; margin-top: 8px; padding: 5px 9px; background: #f8fafc; border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .ev-hostline b { font-weight: 600; }
@@ -98,7 +101,6 @@ body { overflow: auto; }
     box-shadow: 0 2px 8px rgba(15,23,42,.05); display: flex; align-items: center; justify-content: center; padding: 8px; z-index: 2; }
 .ev-center img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
 .ev-center .lbl { font-size: 11.5px; margin-top: 4px; }
-@media (max-width: 640px) { .ev-t-val { font-size: 17px; } .ev-tile { padding: 6px 8px 7px; } .ev-t-top svg { display: none; } }
 
 /* Tooltip (Hauptansicht und Popup) */
 .kc-tip { position: absolute; top: 8px; background: #fff; border: 1px solid #e1e8f0; border-radius: 10px; padding: 8px 12px;
@@ -123,6 +125,7 @@ body { overflow: auto; }
 .kc-pop-head > div:first-child { min-width: 0; flex: 0 1 auto; }
 .kc-pop-title { font-size: 20px; font-weight: 700; }
 .kc-pop-sub { font-size: 13px; }
+@media (max-width: 600px) { .nur-gross { display: none; } }
 .kc-pop-x { margin-left: auto; cursor: pointer; font-size: 24px; line-height: 1; width: 38px; height: 38px; border-radius: 50%;
     background: #f1f5f9; display: flex; align-items: center; justify-content: center; flex: none; }
 .kc-pop-x:hover { background: #e2e8f0; }
@@ -154,6 +157,72 @@ body { overflow: auto; }
 .kc-na { background: #f8fafc; border-radius: 10px; padding: 10px 14px; font-size: 12.5px; }
 .kc-cols2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 22px; }
 @media (max-width: 900px) { .kc-cols2 { grid-template-columns: minmax(0, 1fr); } .kc-pop-box { padding: 0 12px 14px; } }
+
+/* iPhone / schmale Kachel */
+@media (max-width: 600px) {
+    .ev { padding: max(10px, var(--top)) 10px 8px; font-size: 12px; gap: 10px; min-height: 0; height: auto; }
+    .ev-head { gap: 6px 10px; }
+    .ev-title { font-size: 19px; }
+    .ev-info { font-size: 12px; white-space: normal; flex: 1 1 100%; }
+    .ev-right { margin-left: 0; gap: 5px; }
+    .ev-stand { font-size: 11px; flex: 1 1 100%; margin: 0; }
+    .ev-pill { padding: 4px 9px; font-size: 11px; }
+    .ev-live { width: 7px; height: 7px; margin-right: 5px; }
+    .ev-grid { gap: 10px; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "temp" "flow" "peak" "price"; }
+    .ev-card { padding: 10px 12px; border-radius: 12px; }
+    .ev-h { font-size: 12.5px; margin-bottom: 6px; flex-wrap: wrap; white-space: normal; row-gap: 6px; }
+    .ev-label { font-size: 11px; }
+    .ev-big { font-size: 32px; }
+    .ev-big small { font-size: 15px; margin-left: 4px; }
+    .ev-num { font-size: 14px; }
+    .ev-num small { font-size: 10px; }
+    .ev-hostline { font-size: 11px; margin-top: 6px; padding: 4px 8px; }
+    .ev-pair { gap: 6px 8px; padding-top: 8px; }
+    .ev-pair .ev-when { font-size: 10px; }
+    .ev-mm { justify-content: flex-start; gap: 4px; }
+    .ev-mm b { font-size: 10.5px; padding: 2px 7px; }
+    .ev-foot { font-size: 10px; }
+    #k-flow { height: auto; min-height: 0; }
+    #flow-box { flex: none; }
+    #k-price { height: 230px; }
+    .ev-tile { padding: 6px 8px 7px; border-radius: 10px; gap: 0; }
+    .ev-t-top { font-size: 11px; gap: 5px; }
+    .ev-t-top svg { width: 15px; height: 15px; }
+    .ev-t-val { font-size: 16px; }
+    .ev-t-val small { font-size: 10.5px; margin-left: 3px; }
+    .ev-t-sub { font-size: 10px; }
+    .ev-tile .ev-sbar { height: 5px; margin-top: 4px; }
+    .ev-center { padding: 6px; border-radius: 12px; }
+    .ev-center svg { width: 28px; height: 28px; }
+    .ev-center .lbl { font-size: 10px; margin-top: 1px; }
+    .kc-tip { font-size: 11px; padding: 6px 9px; white-space: normal; max-width: calc(100% - 8px); }
+    .kc-tip div { white-space: normal; gap: 8px; }
+    .kc-tip h4 { font-size: 12px; }
+    /* Popup als Vollbild */
+    .kc-pop { padding: var(--top) 0 0; align-items: stretch; font-size: 12px; }
+    .kc-pop-box { width: 100%; height: 100%; max-height: none; border-radius: 14px 14px 0 0; padding: 0 12px 14px; }
+    .kc-pop-head { padding: 12px 0 8px; margin-bottom: 8px; gap: 8px; }
+    .kc-pop-title { font-size: 17px; }
+    .kc-pop-sub { font-size: 11px; }
+    .kc-pop-x { width: 32px; height: 32px; font-size: 20px; }
+    .kc-rng { gap: 4px; margin-bottom: 8px; }
+    .kc-rng button { padding: 4px 10px; font-size: 12px; }
+    .kc-rng button.nav { padding: 4px 9px; }
+    .kc-rng .sep { width: 2px; }
+    .kc-rng b { font-size: 11.5px; margin: 0 2px; }
+    .kc-rng em { display: none; }
+    .kc-pgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .kc-pv { padding: 6px 9px; }
+    .kc-pv b { font-size: 16px; }
+    .kc-pv b small { font-size: 10.5px; }
+    .kc-pv span, .kc-pv em { font-size: 10.5px; }
+    .kc-psec { font-size: 13px; margin: 12px 0 2px; gap: 2px 8px; }
+    .kc-psec span { font-size: 11px; }
+    .kc-psec .mm { margin-left: 0; flex-wrap: wrap; gap: 4px; flex-basis: 100%; }
+    .kc-psec .mm b { font-size: 10.5px; padding: 2px 7px; }
+    .kc-plegend { font-size: 10.5px; gap: 2px 10px; }
+    .kc-chart svg text { font-size: 10px; }
+}
 </style>
 
 <div class="ev" id="ev">
@@ -299,6 +368,8 @@ body { overflow: auto; }
         var s = isNum(d.S) ? d.S : (isNum(d.P) ? Math.abs(d.P) : null);
         return s === null ? null : s / d.nominal;
     }
+    // Netzwert aus der Summe der Trafos berechnet (keine Netzmessung zugewiesen)
+    function berechnet(metrik) { return !!(S.grid && S.grid.calc && S.grid.calc[metrik]); }
     function summeTrafos() {
         var s = 0, n = 0;
         S.trafos.forEach(function (t) { if (isNum(t.P)) { s += t.P; n++; } });
@@ -312,9 +383,9 @@ body { overflow: auto; }
         var c = S.cfg, g = S.grid || {}, thr = isNum(c.threshold) ? c.threshold : 0.5;
         var titel = c.showTitle ? '<div class="ev-title">' + esc(c.title) + '</div>' : '';
         var sum = summeTrafos();
-        var info = esc(g.name || 'Netz') + ' · ' + S.trafos.length + (S.trafos.length === 1 ? ' Trafo' : ' Trafos')
+        var info = esc(g.name || 'Netz') + (berechnet('P') ? ' (Σ Trafos)' : '') + ' · ' + S.trafos.length + (S.trafos.length === 1 ? ' Trafo' : ' Trafos')
             + (sum !== null ? ' · Summe Trafos ' + txt(lst(sum, 'W')) : '')
-            + (sum !== null && isNum(g.P) ? ' · Differenz ' + txt(lst(g.P - sum, 'W')) : '');
+            + (sum !== null && isNum(g.P) && !berechnet('P') ? ' · Differenz ' + txt(lst(g.P - sum, 'W')) : '');
 
         var pills = '';
         var alt = S.last ? (Date.now() - S.last) / 1000 : 1e9;
@@ -366,11 +437,16 @@ body { overflow: auto; }
     function zeichneFluss() {
         setze('flow-h', esc(S.cfg.titleFlow || '') + '<span>Kachel anklicken = Verlauf und Details</span>');
         var box = $('flow-box');
-        var W = box.clientWidth, H = box.clientHeight;
         var list = knoten();
-        if (W < 50 || H < 50) { return; }
-        var sig = [W, H, list.length, window.EFV_LOGO ? 1 : 0].join('|');
-        if (sig !== fluss.sig) { baueFluss(box, W, H, list); fluss.sig = sig; }
+        var W = box.clientWidth, handy = W > 0 && W < 520;
+        if (!handy && box.style.height) { box.style.height = ''; fluss.sig = ''; }
+        var H = handy ? 0 : box.clientHeight;
+        if (W < 50 || (!handy && H < 50)) { return; }
+        var sig = [W, handy ? 'handy' : H, list.length, window.EFV_LOGO ? 1 : 0].join('|');
+        if (sig !== fluss.sig) {
+            if (handy) { baueFlussHandy(box, W, list); } else { baueFluss(box, W, H, list); }
+            fluss.sig = sig;
+        }
         aktualisiereFluss(list);
     }
 
@@ -380,58 +456,102 @@ body { overflow: auto; }
         return [cx + dx * t, cy + dy * t];
     }
 
-    function baueFluss(box, W, H, list) {
+    function leereFluss(box) {
         var svg = $('flow-svg');
         while (svg.firstChild) { svg.removeChild(svg.firstChild); }
         Array.prototype.slice.call(box.querySelectorAll('.ev-tile, .ev-center')).forEach(function (e) { e.remove(); });
-        fluss.lines = []; fluss.refs = {};
+        fluss.lines = []; fluss.refs = {}; fluss.trunk = null;
+        return { gL: el('g', null, svg), gD: el('g', null, svg) };
+    }
 
-        var n = list.length, oben = Math.ceil(n / 2), unten = n - oben, maxReihe = Math.max(oben, 1);
-        var tw = clamp((W - (maxReihe - 1) * 14) / maxReihe, 104, 210), th = W < 640 ? 74 : 92;
-        var yO = th / 2 + 2, yU = H - th / 2 - 2;
-        var cx = W / 2, cy = H / 2;
-        var bw = clamp(W * 0.16, 96, 210), bh = clamp((yU - yO - th) * 0.5, 54, 110);
+    // Leitung von a nach b; mit Punkten, wenn ein Fluss angezeigt werden soll
+    function leitung(g, a, b, punkte, abstand) {
+        el('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: '#d5dde7', 'stroke-width': 2, 'stroke-linecap': 'round' }, g.gL);
+        if (!punkte) { return null; }
+        var len = Math.max(1, Math.hypot(b[0] - a[0], b[1] - a[1]));
+        var gd = el('g', null, g.gD);
+        var nd = Math.max(1, Math.round(len / (abstand || 80)));
+        var dots = [];
+        for (var j = 0; j < nd; j++) { dots.push(el('circle', { r: abstand ? 3.5 : 4, cx: a[0], cy: a[1] }, gd)); }
+        var line = { ax: a[0], ay: a[1], ux: (b[0] - a[0]) / len, uy: (b[1] - a[1]) / len, len: len, spacing: len / nd,
+            phase: Math.random() * (len / nd), dir: 1, speed: 0, aktiv: false, dots: dots, g: gd };
+        fluss.lines.push(line);
+        return line;
+    }
 
-        // Mitte: Logo oder Gebäude
+    function mitte(box, x, y, w, h) {
         var c = document.createElement('div');
         c.className = 'ev-center';
-        c.style.cssText = 'left:' + cx + 'px;top:' + cy + 'px;width:' + bw + 'px;height:' + bh + 'px';
+        c.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px';
         if (window.EFV_LOGO) { var img = document.createElement('img'); img.src = window.EFV_LOGO; img.alt = ''; c.appendChild(img); }
         else { c.innerHTML = '<div style="text-align:center">' + ICON_HAUS + '<div class="lbl">Gebäude</div></div>'; }
         box.appendChild(c);
+    }
 
-        var gL = el('g', null, svg), gD = el('g', null, svg);
+    function kachel(box, k, x, y, w, h, line) {
+        var t = document.createElement('div');
+        t.className = 'ev-tile' + (k.art === 'grid' ? ' key' : '');
+        t.setAttribute('data-key', k.key);
+        t.setAttribute('tabindex', '0');
+        t.setAttribute('role', 'button');
+        t.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px';
+        t.innerHTML = '<div class="ev-t-top">' + (k.art === 'grid' ? ICON_MAST : ICON_TRAFO) + '<span class="n"></span><span class="p"></span></div>'
+            + '<div class="ev-t-val"></div><div class="ev-t-sub"></div><div class="ev-sbar"><div></div></div>';
+        box.appendChild(t);
+        fluss.refs[k.key] = { tile: t, n: t.querySelector('.n'), p: t.querySelector('.p'), val: t.querySelector('.ev-t-val'),
+            sub: t.querySelector('.ev-t-sub'), bar: t.querySelector('.ev-sbar'), fill: t.querySelector('.ev-sbar div'), line: line };
+    }
+
+    // Breite Kachel: Netz und Trafos oben und unten, Gebäude in der Mitte
+    function baueFluss(box, W, H, list) {
+        var g = leereFluss(box);
+        var n = list.length, oben = Math.ceil(n / 2), unten = n - oben, maxReihe = Math.max(oben, 1);
+        var tw = clamp((W - (maxReihe - 1) * 14) / maxReihe, 104, 210), th = 92;
+        var yO = th / 2 + 2, yU = H - th / 2 - 2;
+        var cx = W / 2, cy = H / 2;
+        var bw = clamp(W * 0.16, 96, 210), bh = clamp((yU - yO - th) * 0.5, 54, 110);
+        mitte(box, cx, cy, bw, bh);
         list.forEach(function (k, i) {
             var istOben = i < oben, idx = istOben ? i : i - oben, anz = istOben ? oben : unten;
             var x = anz === 1 ? W / 2 : tw / 2 + 2 + idx * (W - tw - 4) / (anz - 1);
             var y = istOben ? yO : yU;
-
             var pe = randpunkt(cx, cy, bw / 2, bh / 2, x - cx, y - cy);   // am Gebäude
             var pk = randpunkt(x, y, tw / 2, th / 2, cx - x, cy - y);     // an der Kachel
             // Netz: Leitung Netz -> Gebäude; Trafo: Gebäude -> Trafo. Positive Leistung läuft von a nach b.
-            var a = k.art === 'grid' ? pk : pe, b = k.art === 'grid' ? pe : pk;
-            el('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: '#d5dde7', 'stroke-width': 2, 'stroke-linecap': 'round' }, gL);
-            var len = Math.max(1, Math.hypot(b[0] - a[0], b[1] - a[1]));
-            var gd = el('g', null, gD);
-            var nd = Math.max(1, Math.round(len / 80));
-            var dots = [];
-            for (var j = 0; j < nd; j++) { dots.push(el('circle', { r: 4, cx: a[0], cy: a[1] }, gd)); }
-            var line = { ax: a[0], ay: a[1], ux: (b[0] - a[0]) / len, uy: (b[1] - a[1]) / len, len: len, spacing: len / nd,
-                phase: Math.random() * (len / nd), dir: 1, speed: 0, aktiv: false, dots: dots, g: gd };
-            fluss.lines.push(line);
-
-            var t = document.createElement('div');
-            t.className = 'ev-tile' + (k.art === 'grid' ? ' key' : '');
-            t.setAttribute('data-key', k.key);
-            t.setAttribute('tabindex', '0');
-            t.setAttribute('role', 'button');
-            t.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + tw + 'px;height:' + th + 'px';
-            t.innerHTML = '<div class="ev-t-top">' + (k.art === 'grid' ? ICON_MAST : ICON_TRAFO) + '<span class="n"></span><span class="p"></span></div>'
-                + '<div class="ev-t-val"></div><div class="ev-t-sub"></div><div class="ev-sbar"><div></div></div>';
-            box.appendChild(t);
-            fluss.refs[k.key] = { tile: t, n: t.querySelector('.n'), p: t.querySelector('.p'), val: t.querySelector('.ev-t-val'),
-                sub: t.querySelector('.ev-t-sub'), bar: t.querySelector('.ev-sbar'), fill: t.querySelector('.ev-sbar div'), line: line };
+            var line = k.art === 'grid' ? leitung(g, pk, pe, true) : leitung(g, pe, pk, true);
+            kachel(box, k, x, y, tw, th, line);
         });
+    }
+
+    // Handy: Netz oben, darunter Gebäude, Trafos zweispaltig an einer Sammelschiene in der Mitte
+    function baueFlussHandy(box, W, list) {
+        var g = leereFluss(box);
+        var netz = list.filter(function (k) { return k.art === 'grid'; })[0];
+        var trafos = list.filter(function (k) { return k.art !== 'grid'; });
+        var th = 68, spalt = 26, zeile = 10, cx = W / 2, y = 1;
+        var bw = Math.min(170, W * 0.5), bh = 50;
+        var gy = null;
+        if (netz) {
+            var gw = Math.min(W - 2, 250);
+            gy = y + th / 2;
+            y += th + 30;
+        }
+        var by = y + bh / 2;
+        mitte(box, cx, by, bw, bh);
+        y += bh;
+        if (netz) { kachel(box, netz, cx, gy, gw, th, leitung(g, [cx, gy + th / 2], [cx, by - bh / 2], true, 30)); }
+        var tw = (W - spalt) / 2 - 1, y0 = y + 24, letzte = by + bh / 2;
+        trafos.forEach(function (k, i) {
+            var links = i % 2 === 0, reihe = Math.floor(i / 2);
+            var tx = links ? 1 + tw / 2 : W - 1 - tw / 2;
+            var ty = y0 + reihe * (th + zeile) + th / 2;
+            leitung(g, [cx, ty], [links ? 1 + tw : W - 1 - tw, ty], false);
+            kachel(box, k, tx, ty, tw, th, null);
+            letzte = ty;
+        });
+        if (trafos.length) { fluss.trunk = leitung(g, [cx, by + bh / 2], [cx, letzte], true, 34); }
+        var reihen = Math.ceil(trafos.length / 2);
+        box.style.height = Math.ceil(trafos.length ? y0 + reihen * (th + zeile) - zeile + 2 : y + 2) + 'px';
     }
 
     function aktualisiereFluss(list) {
@@ -447,6 +567,7 @@ body { overflow: auto; }
             ref.val.innerHTML = zahl(lst(k.art === 'grid' && isNum(d.P) ? Math.abs(d.P) : d.P, 'W'));
             var sub = [];
             if (k.art === 'grid') {
+                if (berechnet('P')) { sub.push('Σ Trafos'); }
                 sub.push(p < -thr ? 'Einspeisung' : (p > thr ? 'Bezug' : 'kein Fluss'));
                 if (isNum(S.price.current)) { sub.push(nf(S.price.current, 2) + ' ct/kWh'); }
             } else {
@@ -454,7 +575,7 @@ body { overflow: auto; }
                 if (isNum(d.P) && isNum(d.S) && d.S > 0) { sub.push('cos φ ' + nf(Math.min(1, Math.abs(d.P) / d.S), 2)); }
             }
             ref.sub.textContent = sub.join(' · ') || ' ';
-            ref.tile.title = (d.name || '') + ' – Verlauf und Details';
+            ref.tile.title = (d.name || '') + (k.art === 'grid' && berechnet('P') ? ' – ohne Netzmessung, Summe der Trafos' : '') + ' – Verlauf und Details';
             if (l !== null) {
                 ref.bar.style.visibility = '';
                 ref.fill.style.width = (clamp(l, 0, 1) * 100).toFixed(1) + '%';
@@ -464,6 +585,7 @@ body { overflow: auto; }
             }
 
             var L = ref.line;
+            if (!L) { return; }
             L.aktiv = Math.abs(p) > thr;
             L.dir = p >= 0 ? 1 : -1;
             var basis = (isNum(d.nominal) && d.nominal > 0) ? d.nominal : maxP;
@@ -471,6 +593,17 @@ body { overflow: auto; }
             L.g.style.display = L.aktiv ? '' : 'none';
             L.g.setAttribute('fill', p < 0 ? GRUEN : BLAU);
         });
+        // Handy: Sammelschiene zu den Trafos mit der Summe der Trafo-Leistung
+        var T = fluss.trunk;
+        if (T) {
+            var sum = summeTrafos() || 0, nenn = 0;
+            S.trafos.forEach(function (t) { if (isNum(t.nominal)) { nenn += t.nominal; } });
+            T.aktiv = Math.abs(sum) > thr;
+            T.dir = sum >= 0 ? 1 : -1;
+            T.speed = 22 + 100 * clamp(Math.abs(sum) / (nenn > 0 ? nenn : Math.max(1, Math.abs(sum))), 0, 1);
+            T.g.style.display = T.aktiv ? '' : 'none';
+            T.g.setAttribute('fill', sum < 0 ? GRUEN : BLAU);
+        }
     }
 
     var lastT = 0;
@@ -575,7 +708,8 @@ body { overflow: auto; }
         zeigeLeer('price-box', '');
         if (W < 50 || H < 40) { return; }
 
-        var L = 42, R = 4, T = 6, B = 22;
+        var schmal = W < 500, fs = schmal ? 10 : 11;
+        var L = schmal ? 30 : 42, R = 4, T = 6, B = 22;
         var ph = H - T - B, pwid = W - L - R;
         var vals2 = items.map(function (it) { return it[2]; });
         var sc = skala(Math.min.apply(null, vals2.concat([0])), Math.max.apply(null, vals2.concat([0])), Math.max(2, Math.round(ph / 45)));
@@ -588,9 +722,9 @@ body { overflow: auto; }
             + '<stop offset="0" stop-color="' + GRUEN + '"/><stop offset=".5" stop-color="#eab308"/><stop offset="1" stop-color="' + ORANGE + '"/></linearGradient></defs>';
         sc.ticks.forEach(function (v) {
             h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="' + (v === 0 ? '#cbd5e1' : '#eef2f6') + '"/>'
-                + '<text x="' + (L - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="#6b7280">' + nf(v, sc.dec) + '</text>';
+                + '<text x="' + (L - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end" font-size="' + fs + '" fill="#6b7280">' + nf(v, sc.dec) + '</text>';
         });
-        h += '<text x="' + (L - 6) + '" y="' + (T + ph + 16) + '" text-anchor="end" font-size="11" fill="#6b7280">ct</text>';
+        h += '<text x="' + (L - 6) + '" y="' + (T + ph + 16) + '" text-anchor="end" font-size="' + fs + '" fill="#6b7280">ct</text>';
 
         var cur = -1;
         items.forEach(function (it, i) {
@@ -619,11 +753,11 @@ body { overflow: auto; }
             if (d.getUTCMinutes() !== 0 || d.getUTCHours() % schritt !== 0) { return; }
             var x = L + i * slot + slot / 2;
             if (Math.abs(x - curX) < curW / 2 + 12) { return; }
-            h += '<text x="' + x.toFixed(1) + '" y="' + (T + ph + 16) + '" text-anchor="middle" font-size="11" fill="#6b7280"' + (d.getUTCHours() === 0 ? ' font-weight="600"' : '') + '>' + d.getUTCHours() + '</text>';
+            h += '<text x="' + x.toFixed(1) + '" y="' + (T + ph + 16) + '" text-anchor="middle" font-size="' + fs + '" fill="#6b7280"' + (d.getUTCHours() === 0 ? ' font-weight="600"' : '') + '>' + d.getUTCHours() + '</text>';
         });
         if (cur >= 0) {
             h += '<rect x="' + (curX - curW / 2).toFixed(1) + '" y="' + (T + ph + 4) + '" width="' + curW + '" height="16" rx="8" fill="' + BLAU + '"/>'
-                + '<text x="' + curX.toFixed(1) + '" y="' + (T + ph + 16) + '" text-anchor="middle" font-size="11" font-weight="600" style="fill:#fff">' + curTxt + '</text>';
+                + '<text x="' + curX.toFixed(1) + '" y="' + (T + ph + 16) + '" text-anchor="middle" font-size="' + fs + '" font-weight="600" style="fill:#fff">' + curTxt + '</text>';
         }
         svg.innerHTML = h;
         preisGeo = { items: items, L: L, slot: slot };
@@ -657,6 +791,8 @@ body { overflow: auto; }
     }
     $('price-box').addEventListener('mousemove', preisHover);
     $('price-box').addEventListener('touchstart', preisHover, { passive: true });
+    $('price-box').addEventListener('touchmove', preisHover, { passive: true });
+    $('price-box').addEventListener('touchend', function () { setTimeout(preisWeg, 2500); }, { passive: true });
     $('price-box').addEventListener('mouseleave', preisWeg);
 
     function skala(min, max, count) {
@@ -699,8 +835,10 @@ body { overflow: auto; }
         preisWeg();
         var d = daten(key) || {};
         $('pop-title').textContent = key === 'temp' ? (S.cfg.titleTemp || 'Außentemperatur') : (key === 'peak' ? 'Lastspitze 15 min' : (d.name || ''));
-        $('pop-sub').textContent = (key === 'temp' ? 'Temperaturverlauf' : key === 'peak' ? 'Mittlerer Bezug je Viertelstunde am Netzanschluss' : (key === 'grid' ? 'Netzanschluss · Wirkleistung, Scheinleistung, Bezug und Einspeisung' : 'Transformator · Wirkleistung, Scheinleistung und Wirkarbeit'))
-            + ' · Maus über ein Diagramm = alle Werte zu diesem Zeitpunkt';
+        var sigma = (key === 'grid' || key === 'peak') && (berechnet('P') || (key === 'grid' && (berechnet('S') || berechnet('E'))))
+            ? ' · ohne Netzmessung aus der Summe der Trafos berechnet' : '';
+        $('pop-sub').innerHTML = esc((key === 'temp' ? 'Temperaturverlauf' : key === 'peak' ? 'Mittlerer Bezug je Viertelstunde am Netzanschluss' + sigma : (key === 'grid' ? 'Netzanschluss · Wirkleistung, Scheinleistung, Bezug und Einspeisung' : 'Transformator · Wirkleistung, Scheinleistung und Wirkarbeit'))
+            + (key === 'grid' ? sigma : '')) + '<span class="nur-gross"> · Maus über ein Diagramm = alle Werte zu diesem Zeitpunkt</span>';
         $('pop').hidden = false;
         $('pop-box').scrollTop = 0;
         zeichneKennzahlen();
@@ -734,14 +872,15 @@ body { overflow: auto; }
         } else {
             var istNetz = POP.key === 'grid';
             var label = istNetz && isNum(d.P) ? (d.P < 0 ? 'Einspeisung' : 'Bezug') : 'Wirkleistung';
-            h += pv(label, zahl(lst(istNetz && isNum(d.P) ? Math.abs(d.P) : d.P, 'W')), istNetz ? 'Wirkleistung am Netzanschluss' : 'Wirkleistung jetzt', true);
-            if (d.hasS) { h += pv('Scheinleistung', zahl(lst(d.S, 'VA')), 'jetzt'); }
+            var quelle = function (m, normal) { return istNetz && berechnet(m) ? 'Σ Trafos' : normal; };
+            h += pv(label, zahl(lst(istNetz && isNum(d.P) ? Math.abs(d.P) : d.P, 'W')), istNetz ? quelle('P', 'Wirkleistung am Netzanschluss') : 'Wirkleistung jetzt', true);
+            if (d.hasS) { h += pv('Scheinleistung', zahl(lst(d.S, 'VA')), quelle('S', 'jetzt')); }
             if (isNum(d.P) && isNum(d.S) && d.S > 0) { h += pv('cos φ', nf(Math.min(1, Math.abs(d.P) / d.S), 3), 'Wirkleistung / Scheinleistung'); }
             var l = auslastung(d);
             if (l !== null) { h += pv('Auslastung', nf(l * 100, 1) + '<small>%</small>', 'von ' + nf(d.nominal, 0) + ' kVA', false, lastFarbe(l)); }
             if (d.hasE) {
-                h += pv(istNetz ? 'Bezug heute' : 'Wirkarbeit heute', zahl(arb(d.Etoday)), 'seit 00:00 Uhr');
-                h += pv(istNetz ? 'Zählerstand Bezug' : 'Zählerstand', zahl(arb(d.E)), 'Wirkarbeit gesamt');
+                h += pv(istNetz ? 'Bezug heute' : 'Wirkarbeit heute', zahl(arb(d.Etoday)), quelle('E', 'seit 00:00 Uhr'));
+                h += pv(istNetz ? 'Zählerstand Bezug' : 'Zählerstand', zahl(arb(d.E)), quelle('E', 'Wirkarbeit gesamt'));
             }
             if (istNetz && d.hasEX) {
                 h += pv('Einspeisung heute', zahl(arb(d.EXtoday)), 'seit 00:00 Uhr');
@@ -836,7 +975,8 @@ body { overflow: auto; }
         POP.charts = [];
         m.series.forEach(function (s, i) {
             var wrap = box.querySelector('[data-chart="' + i + '"]');
-            if (wrap) { POP.charts.push(diagramm(wrap, s, m, i === 0 ? 240 : 190)); }
+            var schmal = wrap && wrap.clientWidth < 500;
+            if (wrap) { POP.charts.push(diagramm(wrap, s, m, schmal ? (i === 0 ? 200 : 170) : (i === 0 ? 240 : 190))); }
         });
     }
 
@@ -844,6 +984,7 @@ body { overflow: auto; }
         var meta = METRIK[s.metric] || { name: s.metric, farbe: BLAU };
         var name = meta.name;
         if (POP.key === 'grid' && s.metric === 'E') { name = 'Bezug'; }
+        if (s.calc) { name += ' (Σ Trafos)'; }
         var head = '<div class="kc-psec">' + esc(name) + ' <span>';
         if (s.error) { return head + esc(s.unit) + '</span></div><div class="kc-na">' + esc(s.error) + '</div>'; }
         if (!s.points.length) { return head + esc(s.unit) + '</span></div><div class="kc-na">Keine Daten im gewählten Zeitraum.</div>'; }
@@ -884,7 +1025,8 @@ body { overflow: auto; }
     function diagramm(wrap, s, m, H) {
         var meta = METRIK[s.metric] || { name: s.metric, farbe: BLAU };
         var W = Math.max(200, wrap.clientWidth);
-        var L = 50, R = 24, T = 22, B = 26, pw = W - L - R, ph = H - T - B;
+        var schmal = W < 500;
+        var L = schmal ? 38 : 50, R = schmal ? 16 : 24, T = 22, B = 26, pw = W - L - R, ph = H - T - B;
         var bar = s.kind === 'bar' || s.kind === 'qbar', per = periode(m.range, s.kind);
         var linien = s.kind === 'qbar' ? (m.lines || []) : [];
         var lo = Infinity, hi = -Infinity;
@@ -915,7 +1057,7 @@ body { overflow: auto; }
             for (var i = 0; i < tage; i++) {
                 var t0 = TS(y, mo, dd + i), t1 = TS(y, mo, dd + i + 1), d0 = D(t0);
                 vl(t0);
-                if (m.range === 'week') { xt((t0 + t1) / 2, WD[d0.getUTCDay()] + ' ' + datum(d0), d0.getUTCDay() === 0); }
+                if (m.range === 'week') { xt((t0 + t1) / 2, WD[d0.getUTCDay()] + (schmal ? '' : ' ' + datum(d0)), d0.getUTCDay() === 0); }
                 else if ((d0.getUTCDate() - 1) % ds === 0) { xt((t0 + t1) / 2, datum(d0)); }
             }
         }
@@ -951,6 +1093,8 @@ body { overflow: auto; }
         var c = { wrap: wrap, s: s, m: m, X: X, L: L, pw: pw, per: per, bar: bar, e: e, meta: meta };
         wrap.addEventListener('mousemove', function (ev) { hover(c, ev); });
         wrap.addEventListener('touchstart', function (ev) { hover(c, ev); }, { passive: true });
+        wrap.addEventListener('touchmove', function (ev) { hover(c, ev); }, { passive: true });
+        wrap.addEventListener('touchend', function () { setTimeout(hoverWeg, 2500); }, { passive: true });
         wrap.addEventListener('mouseleave', hoverWeg);
         return c;
     }

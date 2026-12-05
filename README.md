@@ -65,12 +65,28 @@ Ohne eingetragene Nennleistung entfällt der Auslastungsbalken in der Kachel.
 
 | Bereich | Einstellung |
 |---|---|
-| Netzanschluss | Bezeichnung, Wirkleistung, Scheinleistung, Wirkarbeit Bezug, optional Wirkarbeit Einspeisung, Einheiten (W/kW/MW, Wh/kWh/MWh), Anschlussleistung, Vorzeichen invertieren |
+| Netzanschluss | Bezeichnung, Wirkleistung, Scheinleistung, Wirkarbeit Bezug, optional Wirkarbeit Einspeisung, Einheiten (Automatisch, W/kW/MW, Wh/kWh/MWh), Anschlussleistung, Vorzeichen invertieren |
 | Transformatoren | Liste mit Name, Wirkleistung, Scheinleistung, Wirkarbeit, Einheiten und Nennleistung (kVA). Die Reihenfolge legt die Position fest: nach dem Netz zuerst die obere Reihe von links nach rechts, dann die untere |
 | Lastspitze (15 min) | Berechnung aus Netz-Wirkleistung oder Zählerstand Bezug, Grenzwert (0 = bisherige Jahresspitze), Warnschwelle in % |
 | Außentemperatur | Temperatur-Variable |
 | Strompreis | Variablen „Marktdaten“ und optional „Aktueller Preis“ der Strompreis-Instanz, Einheit der Marktdaten, vergangene und zukünftige Stunden |
 | Anzeige | Titel, eigener Titel ja/nein, Abstand oben, Schrift, Titel der Karten, Logo (Medienobjekt vom Typ Bild), Schwelle „kein Fluss“, Intervall der Tageswerte |
+
+### Einheiten
+
+Standard ist **„Automatisch“**: Das Modul liest die Einheit aus dem Profil bzw. der Darstellung jeder Variable
+(W, kW, MW, VA, kVA, Wh, kWh, MWh …) und rechnet intern in kW, kVA und kWh.
+Passt eine fest eingestellte Einheit nicht zum Profil der Variable, erscheint oben im Formular der Bereich
+**„Einheiten prüfen“** mit einem Hinweis je Variable.
+
+Wurden durch eine falsche Einheit bereits Viertelstundenwerte aufgezeichnet, lassen sich diese mit dem Knopf
+**„Aufzeichnung Lastspitze löschen“** unten im Formular entfernen (Monats- und Jahresspitze werden mit zurückgesetzt).
+
+### iPhone und schmale Kacheln
+
+Unter 600 px Breite wechselt die Kachel automatisch in eine Handy-Ansicht: alle Karten untereinander, kleinere Schrift,
+der Energiefluss senkrecht (Netz → Gebäude → Trafos zweispaltig an einer Sammelschiene), das Popup als Vollbild
+mit zweispaltigen Kennzahlen. Werte im Diagramm per Finger antippen bzw. darüberziehen.
 
 ## 6. Viertelstunden-Lastspitze
 
@@ -90,7 +106,23 @@ Angelegte Variablen:
 
 Monats- und Jahresspitze werden bei jedem Übernehmen aus dem Archiv neu bestimmt und mit Monats- bzw. Jahreswechsel zurückgesetzt.
 
-## 7. Hinweise
+## 7. Ohne Netzmessung
+
+Netzwerte, denen im Formular keine Variable zugewiesen ist (oder deren Variable nicht mehr existiert), bildet das Modul
+automatisch aus der Summe der Trafos – jeder Wert für sich:
+
+| Netzwert | Ersatz |
+|---|---|
+| Wirkleistung | Summe der Trafo-Wirkleistungen |
+| Scheinleistung | Summe der Trafo-Scheinleistungen (arithmetisch – etwas höher als die tatsächliche Scheinleistung am Netz, wenn die cos φ der Trafos verschieden sind) |
+| Wirkarbeit Bezug | Summe der Trafo-Zähler, auch für „Bezug heute“ |
+| Wirkarbeit Einspeisung | kein Ersatz |
+
+Die Summe gilt auch für die Viertelstunden-Lastspitze und die Verläufe im Popup (zu jedem Zeitpunkt, an dem alle Trafos Archivwerte haben).
+Berechnete Werte sind in Kopfzeile, Netz-Kachel und Popup mit „Σ Trafos“ gekennzeichnet; die Differenz Netz − Trafos entfällt dann.
+Verluste der Trafos und Verbraucher, die nicht über die Trafos laufen, sind in der Summe nicht enthalten.
+
+## 8. Hinweise
 
 - Wirkarbeit-Zähler am besten mit **Aggregationstyp „Zähler“** loggen. Bei „Standard“ rechnet das Modul
   näherungsweise mit Max − Min je Zeitabschnitt bzw. mit dem letzten Wert vor Mitternacht.
