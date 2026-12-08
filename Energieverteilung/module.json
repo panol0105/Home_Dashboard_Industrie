@@ -1,0 +1,15 @@
+{
+    "id": "{75F2EDA0-666A-4930-BE89-6C0150BA3CBF}",
+    "name": "Energieverteilung",
+    "type": 3,
+    "vendor": "",
+    "aliases": [
+        "Energieverteilung Trafos",
+        "Energiefluss Trafos"
+    ],
+    "url": "",
+    "parentRequirements": [],
+    "childRequirements": [],
+    "implemented": [],
+    "prefix": "EFV"
+}
