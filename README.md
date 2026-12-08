@@ -74,10 +74,10 @@ Ohne eingetragene Nennleistung entfällt der Auslastungsbalken in der Kachel.
 
 ### Einheiten
 
-Standard ist **„Automatisch“**: Das Modul liest die Einheit aus dem Profil bzw. der Darstellung jeder Variable
-(W, kW, MW, VA, kVA, Wh, kWh, MWh …) und rechnet intern in kW, kVA und kWh.
-Passt eine fest eingestellte Einheit nicht zum Profil der Variable, erscheint oben im Formular der Bereich
-**„Einheiten prüfen“** mit einem Hinweis je Variable.
+Die Einheit im Formular beschreibt den **Rohwert** der Variable (Wert im Archiv bzw. `GetValue`), nicht die Anzeige
+der Variablendarstellung – diese kann den Rohwert umgerechnet zeigen (z. B. Rohwert in W, Anzeige in kW).
+Profil und Darstellung werden deshalb nicht ausgewertet. Standard für neue Einträge: W / VA bzw. Wh.
+Ist einer zugewiesenen Variable keine Einheit zugeordnet, erscheint oben im Formular **„Einheiten prüfen“**.
 
 Wurden durch eine falsche Einheit bereits Viertelstundenwerte aufgezeichnet, lassen sich diese mit dem Knopf
 **„Aufzeichnung Lastspitze löschen“** unten im Formular entfernen (Monats- und Jahresspitze werden mit zurückgesetzt).
@@ -87,6 +87,22 @@ Wurden durch eine falsche Einheit bereits Viertelstundenwerte aufgezeichnet, las
 Unter 600 px Breite wechselt die Kachel automatisch in eine Handy-Ansicht: alle Karten untereinander, kleinere Schrift,
 der Energiefluss senkrecht (Netz → Gebäude → Trafos zweispaltig an einer Sammelschiene), das Popup als Vollbild
 mit zweispaltigen Kennzahlen. Werte im Diagramm per Finger antippen bzw. darüberziehen.
+
+### Gesamtwerte
+
+Die Summe aller Trafos wird in eigene Variablen geschrieben und im Archiv aufgezeichnet
+(Standard alle 10 s, einstellbar unter **„Gesamtwerte (Summe der Trafos)“**, 0 = aus):
+
+| Variable | Archiv |
+|---|---|
+| Gesamt Wirkleistung (kW) | Standard |
+| Gesamt Scheinleistung (kVA) | Standard |
+| Gesamt Wirkarbeit (kWh) | Zähler |
+
+Geschrieben wird nur, wenn alle Trafos einen Wert liefern (sonst würde der Gesamtzähler kurz absinken).
+Ein Klick auf die **mittlere Kachel** im Energiefluss (Logo bzw. Gebäude mit „Gesamt …“) öffnet Kennzahlen und
+Verläufe der Gesamtwerte. Zeiträume vor Beginn der Aufzeichnung werden aus den Archiven der Trafos summiert
+und im Diagrammkopf mit „aufgezeichnet seit …“ kenntlich gemacht.
 
 ## 6. Viertelstunden-Lastspitze
 
@@ -126,8 +142,19 @@ Verluste der Trafos und Verbraucher, die nicht über die Trafos laufen, sind in 
 
 - Wirkarbeit-Zähler am besten mit **Aggregationstyp „Zähler“** loggen. Bei „Standard“ rechnet das Modul
   näherungsweise mit Max − Min je Zeitabschnitt bzw. mit dem letzten Wert vor Mitternacht.
-- Werte kommen ereignisgesteuert. Mehrere Änderungen innerhalb einer Sekunde werden zu einem Update
-  zusammengefasst, die Marktdaten werden nur bei Änderung übertragen.
+- **Aktualisierung:** ereignisgesteuert. Nach mehr als 1 s Ruhe wird eine Änderung sofort gesendet, bei schnell
+  wechselnden Werten höchstens einmal pro Sekunde gebündelt. Aktualisierungen ohne Wertänderung werden ignoriert.
+- **Nur geänderte Werte:** Nach der Erstanzeige (vollständiger Zustand, ca. 5 KB) gehen nur noch die geänderten
+  Werte an die Kachel (typisch 80–100 Byte). Marktdaten werden nur bei neuem Inhalt übertragen und serverseitig
+  erst dann neu eingelesen. Erkannte Einheiten werden zwischengespeichert (alle 60 s erneuert).
+- **Kein Flackern:** Karten, Kacheln und Kennzahlen werden einmal aufgebaut; danach ändert die Kachel nur die
+  Textstellen, Balkenbreiten und Farben, die sich wirklich geändert haben. Das Strompreis-Diagramm wird nur bei
+  neuen Marktdaten, einer Größenänderung oder beim Wechsel des Preisintervalls neu gezeichnet – ein geöffneter
+  Tooltip bleibt dabei stehen.
+- **Sekundengenaue Lastspitze:** Die Kachel rechnet Hochrechnung, bisherigen Mittelwert und Restzeit jede Sekunde
+  selbst weiter (aus dem vom Server gemeldeten Bezug und der aktuellen Leistung); die Uhr wird mit der Serverzeit
+  auf Millisekunden abgeglichen.
+- Leistungen ab 1 MW werden mit drei Nachkommastellen angezeigt (1 kW Auflösung).
 - Tageswerte (Wirkarbeit heute, Temperatur Min/Max) werden zyklisch aus dem Archiv gelesen (Standard 60 s).
 - Verläufe werden beim Öffnen des Popups angefordert. Das Modul gibt nur konfigurierte Variablen heraus.
 - Alle Zeiten werden in der Zeitzone des Symcon-Servers angezeigt.

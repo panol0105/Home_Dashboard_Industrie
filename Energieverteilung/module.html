@@ -99,8 +99,16 @@ body { overflow: auto; }
 .ev-tile .ev-sbar { height: 6px; margin-top: 6px; }
 .ev-center { position: absolute; transform: translate(-50%, -50%); background: #fff; border: 1px solid #e1e8f0; border-radius: 14px;
     box-shadow: 0 2px 8px rgba(15,23,42,.05); display: flex; align-items: center; justify-content: center; padding: 8px; z-index: 2; }
+.ev-center { flex-direction: column; gap: 4px; cursor: pointer; transition: background .15s, box-shadow .15s; }
+.ev-center:hover, .ev-center:focus-visible { background: #fbfdff; box-shadow: inset 0 0 0 2px rgba(37,99,235,.28), 0 2px 8px rgba(15,23,42,.05); outline: none; }
+.ev-center:focus { outline: none; }
+.ev-center .bild { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
 .ev-center img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
-.ev-center .lbl { font-size: 11.5px; margin-top: 4px; }
+.ev-center .bild svg { max-height: 100%; }
+.ev-center .sum { font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ev-center .sum b { font-weight: 700; font-size: 14px; }
+.ev-center .sum small { font-size: 11px; font-weight: 600; margin-left: 3px; }
+.ev-center .ev-zoom { position: absolute; top: 5px; right: 8px; font-size: 11px; }
 
 /* Tooltip (Hauptansicht und Popup) */
 .kc-tip { position: absolute; top: 8px; background: #fff; border: 1px solid #e1e8f0; border-radius: 10px; padding: 8px 12px;
@@ -144,7 +152,7 @@ body { overflow: auto; }
 .kc-pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; }
 .kc-pv { background: #f8fafc; border-radius: 10px; padding: 8px 12px; min-width: 0; }
 .kc-pv.key { background: #eef4fb; }
-.kc-pv span { font-size: 12px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kc-pv > span { font-size: 12px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kc-pv b { font-size: 21px; display: block; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kc-pv b small { font-size: 12px; font-weight: 600; margin-left: 4px; }
 .kc-pv em { font-style: normal; font-size: 11.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -194,7 +202,9 @@ body { overflow: auto; }
     .ev-tile .ev-sbar { height: 5px; margin-top: 4px; }
     .ev-center { padding: 6px; border-radius: 12px; }
     .ev-center svg { width: 28px; height: 28px; }
-    .ev-center .lbl { font-size: 10px; margin-top: 1px; }
+    .ev-center { gap: 2px; }
+    .ev-center .sum { font-size: 11px; }
+    .ev-center .sum b { font-size: 12.5px; }
     .kc-tip { font-size: 11px; padding: 6px 9px; white-space: normal; max-width: calc(100% - 8px); }
     .kc-tip div { white-space: normal; gap: 8px; }
     .kc-tip h4 { font-size: 12px; }
@@ -215,7 +225,7 @@ body { overflow: auto; }
     .kc-pv { padding: 6px 9px; }
     .kc-pv b { font-size: 16px; }
     .kc-pv b small { font-size: 10.5px; }
-    .kc-pv span, .kc-pv em { font-size: 10.5px; }
+    .kc-pv > span, .kc-pv em { font-size: 10.5px; }
     .kc-psec { font-size: 13px; margin: 12px 0 2px; gap: 2px 8px; }
     .kc-psec span { font-size: 11px; }
     .kc-psec .mm { margin-left: 0; flex-wrap: wrap; gap: 4px; flex-basis: 100%; }
@@ -273,8 +283,8 @@ body { overflow: auto; }
     var RANGES = [['day', 'Tag'], ['week', 'Woche'], ['month', 'Monat']];
     var CLIENT = Math.random().toString(36).slice(2, 8);
 
-    var S = { cfg: {}, grid: null, trafos: [], temp: {}, price: { items: [], current: null }, offset: 0,
-        tz: -new Date().getTimezoneOffset() * 60, now: 0, last: 0 };
+    var S = { cfg: {}, grid: null, trafos: [], temp: {}, peak: null, pc: null, price: { items: [], current: null }, priceVer: 0,
+        offset: 0, tz: -new Date().getTimezoneOffset() * 60, now: 0, last: 0 };
     var POP = { open: false, key: null, range: 'day', offset: 0, rid: '', data: null, charts: [] };
 
     // ------------------------------------------------------------------
@@ -298,7 +308,7 @@ body { overflow: auto; }
     // Leistung kommt in kW/kVA, Arbeit in kWh vom Modul
     function lst(v, base) {
         if (!isNum(v)) { return ['–', '']; }
-        return Math.abs(v) >= 1000 ? [nf(v / 1000, 2), 'M' + base] : [nf(v, 2), 'k' + base];
+        return Math.abs(v) >= 1000 ? [nf(v / 1000, 3), 'M' + base] : [nf(v, 2), 'k' + base];
     }
     function arb(v) {
         if (!isNum(v)) { return ['–', '']; }
@@ -313,7 +323,29 @@ body { overflow: auto; }
     function datum(d) { return pad2(d.getUTCDate()) + '.' + pad2(d.getUTCMonth() + 1) + '.'; }
     function uhr(d) { return pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()); }
     function lastFarbe(l) { return l >= 1 ? ROT : (l >= 0.8 ? GELB : GRUEN); }
-    function setze(id, html) { var e = $(id); if (e && e.__h !== html) { e.innerHTML = html; e.__h = html; } }
+    function setze(id, html) { setHtml($(id), html); }
+    // Nur schreiben, wenn sich etwas geändert hat (kein Neuaufbau, kein Flackern)
+    function setHtml(e, h) { if (e && e.__h !== h) { e.innerHTML = h; e.__h = h; } }
+    function setText(e, t) { t = t == null ? '' : String(t); if (e && e.__t !== t) { e.textContent = t; e.__t = t; } }
+    function setCss(e, k, v) { if (e && e.style[k] !== v) { e.style[k] = v; } }
+    function setAttr(e, k, v) { if (e && e.getAttribute(k) !== v) { e.setAttribute(k, v); } }
+    function setKlasse(e, c) { if (e && e.className !== c) { e.className = c; } }
+    // Zahl mit kleiner Einheit: <span>Zahl</span><small>Einheit</small>, einmal angelegt
+    function setZahl(e, a) {
+        if (!e) { return; }
+        if (!e.__z) { e.innerHTML = '<span></span><small></small>'; e.__z = [e.firstChild, e.lastChild]; }
+        setText(e.__z[0], a[0]);
+        setText(e.__z[1], a[1]);
+        setCss(e.__z[1], 'display', a[1] ? '' : 'none');
+    }
+    function baue(html) { var d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; }
+    function merge(t, src) {
+        for (var k in src) {
+            var v = src[k];
+            if (v && typeof v === 'object' && !Array.isArray(v) && t[k] && typeof t[k] === 'object') { merge(t[k], v); }
+            else { t[k] = v; }
+        }
+    }
 
     // ------------------------------------------------------------------
     //  Nachrichten vom Modul
@@ -322,21 +354,26 @@ body { overflow: auto; }
         var m = data;
         if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { return; } }
         if (!m || !m.type) { return; }
+        if (m.type === 'history') { aufHistory(m); return; }
         if (m.type === 'state') {
             S.cfg = m.cfg || {};
             S.grid = m.grid || null;
             S.trafos = m.trafos || [];
             S.temp = m.temp || {};
             S.peak = m.peak || null;
-            if (m.price) { S.price = m.price; }
-            else if ('priceCurrent' in m) { S.price.current = m.priceCurrent; }
-            if (isNum(m.now)) { S.offset = m.now * 1000 - Date.now(); S.now = m.now; }
-            if (isNum(m.tz)) { S.tz = m.tz; }
-            S.last = Date.now();
-            plane();
-        } else if (m.type === 'history') {
-            aufHistory(m);
+            S.total = m.total || null;
+            S.pc = isNum(m.pc) ? m.pc : null;
+        } else if (m.type === 'delta') {
+            merge(S, m.d || {});
+        } else {
+            return;
         }
+        if (m.price) { S.price = m.price; S.priceVer++; }
+        S.price.current = S.pc;
+        if (isNum(m.nowMs)) { S.offset = m.nowMs - Date.now(); S.now = m.nowMs / 1000; }
+        if (isNum(m.tz)) { S.tz = m.tz; }
+        S.last = Date.now();
+        plane();
     };
 
     var geplant = false;
@@ -351,9 +388,6 @@ body { overflow: auto; }
         zeichneTemp();
         zeichnePeak();
         zeichnePreis();
-        setze('k-foot', 'Auslastung = Scheinleistung / Nennleistung: &lt; 80 % grün · &lt; 100 % gelb · ab 100 % rot · '
-            + 'Lastspitze: Hochrechnung = bisheriger Bezug + aktuelle Leistung bis Intervallende · '
-            + 'Punkte zeigen die Flussrichtung: blau = Bezug, grün = Einspeisung · Kacheln und Karten mit ⤢ anklicken = Verlauf und Details');
         if (POP.open) { zeichneKennzahlen(); }
     }
 
@@ -379,27 +413,49 @@ body { overflow: auto; }
     // ------------------------------------------------------------------
     //  Kopfzeile
     // ------------------------------------------------------------------
-    function zeichneKopf() {
-        var c = S.cfg, g = S.grid || {}, thr = isNum(c.threshold) ? c.threshold : 0.5;
-        var titel = c.showTitle ? '<div class="ev-title">' + esc(c.title) + '</div>' : '';
-        var sum = summeTrafos();
-        var info = esc(g.name || 'Netz') + (berechnet('P') ? ' (Σ Trafos)' : '') + ' · ' + S.trafos.length + (S.trafos.length === 1 ? ' Trafo' : ' Trafos')
-            + (sum !== null ? ' · Summe Trafos ' + txt(lst(sum, 'W')) : '')
-            + (sum !== null && isNum(g.P) && !berechnet('P') ? ' · Differenz ' + txt(lst(g.P - sum, 'W')) : '');
+    var kopf = null;
+    var PILLS = ['live', 'netz', 'peak', 'ueber', 'hoch', 'ok', 'preis'];
+    function kopfGeruest() {
+        var k = $('k-head');
+        k.innerHTML = '<div class="ev-title"></div><div class="ev-info"></div><div class="ev-right"><span class="ev-stand"></span></div>';
+        kopf = { titel: k.children[0], info: k.children[1], stand: k.querySelector('.ev-stand'), pills: {} };
+        var rechts = k.children[2];
+        PILLS.forEach(function (n) {
+            var p = baue('<span class="ev-pill" style="display:none">' + (n === 'live' ? '<span class="ev-live"></span>' : '') + '<span></span></span>');
+            rechts.appendChild(p);
+            kopf.pills[n] = { el: p, t: p.lastChild };
+        });
+    }
+    function pill(n, klasse, text) {
+        var p = kopf.pills[n];
+        if (!text) { setCss(p.el, 'display', 'none'); return; }
+        setCss(p.el, 'display', '');
+        setKlasse(p.el, 'ev-pill ' + klasse);
+        setText(p.t, text);
+    }
 
-        var pills = '';
+    function zeichneKopf() {
+        if (!kopf) { kopfGeruest(); }
+        var c = S.cfg, g = S.grid || {}, thr = isNum(c.threshold) ? c.threshold : 0.5;
+        setCss(kopf.titel, 'display', c.showTitle ? '' : 'none');
+        setText(kopf.titel, c.title || '');
+        var sum = summeTrafos();
+        setText(kopf.info, (g.name || 'Netz') + (berechnet('P') ? ' (Σ Trafos)' : '') + ' · ' + S.trafos.length + (S.trafos.length === 1 ? ' Trafo' : ' Trafos')
+            + (sum !== null ? ' · Summe Trafos ' + txt(lst(sum, 'W')) : '')
+            + (sum !== null && isNum(g.P) && !berechnet('P') ? ' · Differenz ' + txt(lst(g.P - sum, 'W')) : ''));
+
         var alt = S.last ? (Date.now() - S.last) / 1000 : 1e9;
-        pills += alt < (c.slow || 60) * 3
-            ? '<span class="ev-pill good"><span class="ev-live"></span>Live</span>'
-            : '<span class="ev-pill muted"><span class="ev-live"></span>keine Daten</span>';
+        var live = alt < (c.slow || 60) * 3;
+        pill('live', live ? 'good' : 'muted', live ? 'Live' : 'keine Daten');
         if (isNum(g.P)) {
-            if (g.P > thr) { pills += '<span class="ev-pill blue">Bezug ' + txt(lst(g.P, 'W')) + '</span>'; }
-            else if (g.P < -thr) { pills += '<span class="ev-pill good">Einspeisung ' + txt(lst(-g.P, 'W')) + '</span>'; }
-            else { pills += '<span class="ev-pill muted">Netz ± 0</span>'; }
-        }
-        var pk = S.peak;
-        if (pk && pk.level === 'bad') { pills += '<span class="ev-pill bad">Lastspitze droht · ' + txt(lst(pk.proj, 'W')) + '</span>'; }
-        else if (pk && pk.level === 'warn') { pills += '<span class="ev-pill warn">Lastspitze ' + nf(pk.proj / pk.ref * 100, 0) + ' %</span>'; }
+            if (g.P > thr) { pill('netz', 'blue', 'Bezug ' + txt(lst(g.P, 'W'))); }
+            else if (g.P < -thr) { pill('netz', 'good', 'Einspeisung ' + txt(lst(-g.P, 'W'))); }
+            else { pill('netz', 'muted', 'Netz ± 0'); }
+        } else { pill('netz'); }
+        var pk = peakJetzt();
+        if (pk && pk.level === 'bad') { pill('peak', 'bad', 'Lastspitze droht · ' + txt(lst(pk.proj, 'W'))); }
+        else if (pk && pk.level === 'warn') { pill('peak', 'warn', 'Lastspitze ' + nf(pk.anteil * 100, 0) + ' %'); }
+        else { pill('peak'); }
         var ueber = 0, hoch = 0, mitNenn = 0;
         knoten().forEach(function (n) {
             var l = auslastung(n.d);
@@ -407,14 +463,13 @@ body { overflow: auto; }
             mitNenn++;
             if (l >= 1) { ueber++; } else if (l >= 0.8) { hoch++; }
         });
-        if (ueber) { pills += '<span class="ev-pill bad">' + ueber + (ueber === 1 ? ' Überlast' : ' Überlasten') + '</span>'; }
-        if (hoch) { pills += '<span class="ev-pill warn">' + hoch + ' über 80 %</span>'; }
-        if (mitNenn && !ueber && !hoch) { pills += '<span class="ev-pill good">Auslastung in Ordnung</span>'; }
-        if (isNum(S.price.current)) { pills += '<span class="ev-pill muted">' + nf(S.price.current, 2) + ' ct/kWh</span>'; }
+        pill('ueber', 'bad', ueber ? ueber + (ueber === 1 ? ' Überlast' : ' Überlasten') : '');
+        pill('hoch', 'warn', hoch ? hoch + ' über 80 %' : '');
+        pill('ok', 'good', mitNenn && !ueber && !hoch ? 'Auslastung in Ordnung' : '');
+        pill('preis', 'muted', isNum(S.pc) ? nf(S.pc, 2) + ' ct/kWh' : '');
 
         var d = D(S.now || nowSec());
-        var stand = 'Stand ' + datum(d) + d.getUTCFullYear() + ' ' + uhr(d) + ':' + pad2(d.getUTCSeconds());
-        setze('k-head', titel + '<div class="ev-info">' + info + '</div><div class="ev-right"><span class="ev-stand">' + stand + '</span>' + pills + '</div>');
+        setText(kopf.stand, 'Stand ' + datum(d) + d.getUTCFullYear() + ' ' + uhr(d) + ':' + pad2(d.getUTCSeconds()));
     }
 
     // ------------------------------------------------------------------
@@ -460,7 +515,7 @@ body { overflow: auto; }
         var svg = $('flow-svg');
         while (svg.firstChild) { svg.removeChild(svg.firstChild); }
         Array.prototype.slice.call(box.querySelectorAll('.ev-tile, .ev-center')).forEach(function (e) { e.remove(); });
-        fluss.lines = []; fluss.refs = {}; fluss.trunk = null;
+        fluss.lines = []; fluss.refs = {}; fluss.trunk = null; fluss.mitte = null;
         return { gL: el('g', null, svg), gD: el('g', null, svg) };
     }
 
@@ -479,13 +534,21 @@ body { overflow: auto; }
         return line;
     }
 
+    // Mittlere Kachel: Logo bzw. Gebäude und Gesamtleistung; öffnet den Gesamt-Verlauf
     function mitte(box, x, y, w, h) {
         var c = document.createElement('div');
         c.className = 'ev-center';
+        c.setAttribute('data-key', 'total');
+        c.setAttribute('tabindex', '0');
+        c.setAttribute('role', 'button');
+        c.title = 'Gesamt (Summe der Trafos) – Verlauf und Details';
         c.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px';
-        if (window.EFV_LOGO) { var img = document.createElement('img'); img.src = window.EFV_LOGO; img.alt = ''; c.appendChild(img); }
-        else { c.innerHTML = '<div style="text-align:center">' + ICON_HAUS + '<div class="lbl">Gebäude</div></div>'; }
+        c.innerHTML = '<span class="ev-zoom">⤢</span><div class="bild"></div><div class="sum">Gesamt <b></b></div>';
+        var bild = c.querySelector('.bild');
+        if (window.EFV_LOGO) { var img = document.createElement('img'); img.src = window.EFV_LOGO; img.alt = ''; bild.appendChild(img); }
+        else { bild.innerHTML = ICON_HAUS; }
         box.appendChild(c);
+        fluss.mitte = { sum: c.querySelector('.sum'), wert: c.querySelector('.sum b') };
     }
 
     function kachel(box, k, x, y, w, h, line) {
@@ -509,7 +572,7 @@ body { overflow: auto; }
         var tw = clamp((W - (maxReihe - 1) * 14) / maxReihe, 104, 210), th = 92;
         var yO = th / 2 + 2, yU = H - th / 2 - 2;
         var cx = W / 2, cy = H / 2;
-        var bw = clamp(W * 0.16, 96, 210), bh = clamp((yU - yO - th) * 0.5, 54, 110);
+        var bw = clamp(W * 0.16, 110, 210), bh = clamp((yU - yO - th) * 0.5, 66, 112);
         mitte(box, cx, cy, bw, bh);
         list.forEach(function (k, i) {
             var istOben = i < oben, idx = istOben ? i : i - oben, anz = istOben ? oben : unten;
@@ -529,7 +592,7 @@ body { overflow: auto; }
         var netz = list.filter(function (k) { return k.art === 'grid'; })[0];
         var trafos = list.filter(function (k) { return k.art !== 'grid'; });
         var th = 68, spalt = 26, zeile = 10, cx = W / 2, y = 1;
-        var bw = Math.min(170, W * 0.5), bh = 50;
+        var bw = Math.min(180, W * 0.52), bh = 62;
         var gy = null;
         if (netz) {
             var gw = Math.min(W - 2, 250);
@@ -561,27 +624,27 @@ body { overflow: auto; }
             var ref = fluss.refs[k.key];
             if (!ref) { return; }
             var d = k.d, l = auslastung(d), p = isNum(d.P) ? d.P : 0;
-            ref.n.textContent = d.name || '';
-            ref.p.textContent = l !== null ? nf(l * 100, 0) + ' %' : '';
-            ref.p.style.color = l !== null ? lastFarbe(l) : '';
-            ref.val.innerHTML = zahl(lst(k.art === 'grid' && isNum(d.P) ? Math.abs(d.P) : d.P, 'W'));
+            setText(ref.n, d.name || '');
+            setText(ref.p, l !== null ? nf(l * 100, 0) + ' %' : '');
+            setCss(ref.p, 'color', l !== null ? lastFarbe(l) : '');
+            setZahl(ref.val, lst(k.art === 'grid' && isNum(d.P) ? Math.abs(d.P) : d.P, 'W'));
             var sub = [];
             if (k.art === 'grid') {
                 if (berechnet('P')) { sub.push('Σ Trafos'); }
                 sub.push(p < -thr ? 'Einspeisung' : (p > thr ? 'Bezug' : 'kein Fluss'));
-                if (isNum(S.price.current)) { sub.push(nf(S.price.current, 2) + ' ct/kWh'); }
+                if (isNum(S.pc)) { sub.push(nf(S.pc, 2) + ' ct/kWh'); }
             } else {
                 if (isNum(d.S)) { sub.push(nf(d.S, 2) + ' kVA'); }
                 if (isNum(d.P) && isNum(d.S) && d.S > 0) { sub.push('cos φ ' + nf(Math.min(1, Math.abs(d.P) / d.S), 2)); }
             }
-            ref.sub.textContent = sub.join(' · ') || ' ';
-            ref.tile.title = (d.name || '') + (k.art === 'grid' && berechnet('P') ? ' – ohne Netzmessung, Summe der Trafos' : '') + ' – Verlauf und Details';
+            setText(ref.sub, sub.join(' · ') || '\u00a0');
+            setAttr(ref.tile, 'title', (d.name || '') + (k.art === 'grid' && berechnet('P') ? ' – ohne Netzmessung, Summe der Trafos' : '') + ' – Verlauf und Details');
             if (l !== null) {
-                ref.bar.style.visibility = '';
-                ref.fill.style.width = (clamp(l, 0, 1) * 100).toFixed(1) + '%';
-                ref.fill.style.background = lastFarbe(l);
+                setCss(ref.bar, 'visibility', '');
+                setCss(ref.fill, 'width', (clamp(l, 0, 1) * 100).toFixed(1) + '%');
+                setCss(ref.fill, 'background', lastFarbe(l));
             } else {
-                ref.bar.style.visibility = 'hidden';
+                setCss(ref.bar, 'visibility', 'hidden');
             }
 
             var L = ref.line;
@@ -590,9 +653,14 @@ body { overflow: auto; }
             L.dir = p >= 0 ? 1 : -1;
             var basis = (isNum(d.nominal) && d.nominal > 0) ? d.nominal : maxP;
             L.speed = 22 + 100 * clamp(Math.abs(p) / basis, 0, 1);
-            L.g.style.display = L.aktiv ? '' : 'none';
-            L.g.setAttribute('fill', p < 0 ? GRUEN : BLAU);
+            setCss(L.g, 'display', L.aktiv ? '' : 'none');
+            setAttr(L.g, 'fill', p < 0 ? GRUEN : BLAU);
         });
+        if (fluss.mitte) {
+            var tot = S.total || {};
+            setCss(fluss.mitte.sum, 'display', S.total ? '' : 'none');
+            setZahl(fluss.mitte.wert, lst(tot.P, 'W'));
+        }
         // Handy: Sammelschiene zu den Trafos mit der Summe der Trafo-Leistung
         var T = fluss.trunk;
         if (T) {
@@ -601,8 +669,8 @@ body { overflow: auto; }
             T.aktiv = Math.abs(sum) > thr;
             T.dir = sum >= 0 ? 1 : -1;
             T.speed = 22 + 100 * clamp(Math.abs(sum) / (nenn > 0 ? nenn : Math.max(1, Math.abs(sum))), 0, 1);
-            T.g.style.display = T.aktiv ? '' : 'none';
-            T.g.setAttribute('fill', sum < 0 ? GRUEN : BLAU);
+            setCss(T.g, 'display', T.aktiv ? '' : 'none');
+            setAttr(T.g, 'fill', sum < 0 ? GRUEN : BLAU);
         }
     }
 
@@ -629,68 +697,107 @@ body { overflow: auto; }
     // ------------------------------------------------------------------
     //  Temperatur und Auslastung
     // ------------------------------------------------------------------
+    var temp = null;
     function zeichneTemp() {
-        var t = S.temp || {};
-        $('k-temp').style.display = t.enabled === false ? 'none' : '';
-        var heute = (isNum(t.min) && isNum(t.max))
-            ? '<div class="ev-hostline">Heute <b style="color:' + BLAU + '">↓ ' + nf(t.min, 1) + ' °C</b> · <b style="color:' + ROT + '">↑ ' + nf(t.max, 1) + ' °C</b></div>'
-            : '';
-        setze('k-temp', '<div class="ev-h">' + esc(S.cfg.titleTemp || 'Außentemperatur') + '<span>°C <span class="ev-zoom">⤢</span></span></div>'
-            + '<div class="ev-label">Aktuell</div>'
-            + '<div class="ev-big">' + (isNum(t.value) ? nf(t.value, 1) + '<small>°C</small>' : '–') + '</div>' + heute);
+        var t = S.temp || {}, k = $('k-temp');
+        setCss(k, 'display', t.enabled === false ? 'none' : '');
+        if (!temp) {
+            k.innerHTML = '<div class="ev-h"><div class="tt"></div><span>°C <span class="ev-zoom">⤢</span></span></div>'
+                + '<div class="ev-label">Aktuell</div><div class="ev-big"></div>'
+                + '<div class="ev-hostline">Heute <b style="color:' + BLAU + '"></b> · <b style="color:' + ROT + '"></b></div>';
+            temp = { titel: k.querySelector('.tt'), big: k.querySelector('.ev-big'), heute: k.querySelector('.ev-hostline'), b: k.querySelectorAll('.ev-hostline b') };
+        }
+        setText(temp.titel, S.cfg.titleTemp || 'Außentemperatur');
+        setZahl(temp.big, isNum(t.value) ? [nf(t.value, 1), '°C'] : ['–', '']);
+        var heute = isNum(t.min) && isNum(t.max);
+        setCss(temp.heute, 'display', heute ? '' : 'none');
+        setText(temp.b[0], heute ? '↓ ' + nf(t.min, 1) + ' °C' : '');
+        setText(temp.b[1], heute ? '↑ ' + nf(t.max, 1) + ' °C' : '');
     }
 
     function intervall(t) { return uhr(D(t)) + '–' + uhr(D(t + 900)); }
     function peakFarbe(level) { return level === 'bad' ? ROT : (level === 'warn' ? GELB : GRUEN); }
-    function restzeit(p) {
-        var now = nowSec(), start = p.start;
-        if (now >= start + 900) { start = Math.floor(now / 900) * 900; }   // Server meldet gleich das neue Intervall
-        var rest = Math.max(0, start + 900 - now);
-        return { start: start, text: Math.floor(rest / 60) + ':' + pad2(Math.floor(rest % 60)) + ' min' };
+
+    /**
+     * Lastspitze sekundengenau in der Kachel: Der Server liefert den bisherigen
+     * Bezug e (kWh) zum Zeitpunkt ts und die aktuelle Leistung p. Bis zur nächsten
+     * Meldung wird mit p weitergerechnet.
+     */
+    function peakJetzt() {
+        var p = S.peak;
+        if (!p || !isNum(p.start)) { return null; }
+        var now = nowSec(), start = Math.floor(now / 900) * 900;
+        var leistung = isNum(p.p) ? Math.max(0, p.p) : 0;
+        var e = p.start === start ? (p.e || 0) + leistung * Math.max(0, now - p.ts) / 3600 : leistung * (now - start) / 3600;
+        var vergangen = Math.max(1, now - start), rest = Math.max(0, 900 - vergangen);
+        var proj = (e + leistung * rest / 3600) / 0.25;
+        var anteil = isNum(p.ref) && p.ref > 0 ? proj / p.ref : null;
+        var level = anteil === null ? 'ok' : (anteil >= 1 ? 'bad' : (anteil >= (p.warn || 0.9) ? 'warn' : 'ok'));
+        return { start: start, avg: e / (vergangen / 3600), proj: proj, anteil: anteil, level: level,
+            rest: Math.floor(rest / 60) + ':' + pad2(Math.floor(rest % 60)) + ' min' };
     }
 
+    var peak = null;
     function zeichnePeak() {
-        var p = S.peak;
-        $('k-peak').style.display = p ? '' : 'none';
+        var p = S.peak, k = $('k-peak');
+        setCss(k, 'display', p ? '' : 'none');
         if (!p) { return; }
-        var r = restzeit(p);
-        var anteil = (isNum(p.ref) && p.ref > 0) ? p.proj / p.ref : null;
-        var farbe = p.level === 'ok' ? '' : ' style="color:' + peakFarbe(p.level) + '"';
-        var paar = function (label, wert, wann) {
-            return '<div><div class="ev-label">' + label + '</div><div class="ev-num">' + zahl(lst(wert, 'W')) + '</div><div class="ev-when">' + (wann || ' ') + '</div></div>';
-        };
+        if (!peak) {
+            var paar = '<div><div class="ev-label"></div><div class="ev-num"></div><div class="ev-when"></div></div>';
+            k.innerHTML = '<div class="ev-h"><div class="tt">Lastspitze 15 min</div><span><span class="iv"></span> <span class="ev-zoom">⤢</span></span></div>'
+                + '<div class="ev-label">Hochrechnung zum Intervallende</div><div class="ev-big"></div>'
+                + '<div class="ev-sbar" style="margin-top:8px"><div></div></div>'
+                + '<div class="ev-label" style="margin-top:6px"><span class="ant"><b></b> von <span></span> · </span>noch <b class="rest"></b></div>'
+                + '<div class="ev-hostline">Bisher Ø <b class="avg"></b><span class="td"> · heute max <b></b> <span></span></span></div>'
+                + '<div class="ev-pair">' + paar + paar + paar + '</div>';
+            var paare = k.querySelectorAll('.ev-pair > div');
+            peak = { iv: k.querySelector('.iv'), big: k.querySelector('.ev-big'), sbar: k.querySelector('.ev-sbar'), fill: k.querySelector('.ev-sbar div'),
+                ant: k.querySelector('.ant'), antB: k.querySelector('.ant b'), antS: k.querySelector('.ant span'), rest: k.querySelector('.rest'),
+                avg: k.querySelector('.avg'), td: k.querySelector('.td'), tdB: k.querySelector('.td b'), tdS: k.querySelector('.td span'),
+                paare: Array.prototype.map.call(paare, function (d) { return { l: d.children[0], n: d.children[1], w: d.children[2] }; }) };
+        }
+        var r = peakJetzt(), farbe = peakFarbe(r.level);
+        setText(peak.iv, intervall(r.start));
+        setZahl(peak.big, lst(r.proj, 'W'));
+        setCss(peak.big, 'color', r.level === 'ok' ? '' : farbe);
+        setCss(peak.sbar, 'display', r.anteil === null ? 'none' : '');
+        setCss(peak.fill, 'width', (clamp(r.anteil || 0, 0, 1) * 100).toFixed(1) + '%');
+        setCss(peak.fill, 'background', farbe);
+        setCss(peak.ant, 'display', r.anteil === null ? 'none' : '');
+        setText(peak.antB, r.anteil === null ? '' : nf(r.anteil * 100, 0) + ' %');
+        setText(peak.antS, r.anteil === null ? '' : (p.refLabel || '') + ' ' + txt(lst(p.ref, 'W')));
+        setText(peak.rest, r.rest);
+        setText(peak.avg, txt(lst(r.avg, 'W')));
+        setCss(peak.td, 'display', isNum(p.today) ? '' : 'none');
+        setText(peak.tdB, isNum(p.today) ? txt(lst(p.today, 'W')) : '');
+        setText(peak.tdS, isNum(p.today) ? uhr(D(p.todayTime)) : '');
         var tagZeit = function (t) { var d = D(t); return datum(d) + ' ' + uhr(d); };
-        setze('k-peak', '<div class="ev-h">Lastspitze 15 min<span>' + intervall(r.start) + ' <span class="ev-zoom">⤢</span></span></div>'
-            + '<div class="ev-label">Hochrechnung zum Intervallende</div>'
-            + '<div class="ev-big"' + farbe + '>' + zahl(lst(p.proj, 'W')) + '</div>'
-            + (anteil !== null ? '<div class="ev-sbar" style="margin-top:8px"><div style="width:' + (clamp(anteil, 0, 1) * 100).toFixed(1) + '%;background:' + peakFarbe(p.level) + '"></div></div>' : '')
-            + '<div class="ev-label" style="margin-top:6px">' + (anteil !== null ? '<b>' + nf(anteil * 100, 0) + ' %</b> von ' + esc(p.refLabel) + ' ' + txt(lst(p.ref, 'W')) + ' · ' : '')
-            + 'noch <b>' + r.text + '</b></div>'
-            + '<div class="ev-hostline">Bisher Ø <b>' + txt(lst(p.avg, 'W')) + '</b>'
-            + (isNum(p.today) ? ' · heute max <b>' + txt(lst(p.today, 'W')) + '</b> ' + uhr(D(p.todayTime)) : '') + '</div>'
-            + '<div class="ev-pair">'
-            + paar('Letzte 15 min', p.last, isNum(p.lastTime) ? intervall(p.lastTime) : '')
-            + paar('Spitze Monat', p.month, p.month !== null ? tagZeit(p.monthTime) : '')
-            + paar('Spitze Jahr', p.year, p.year !== null ? tagZeit(p.yearTime) : '')
-            + '</div>');
+        [['Letzte 15 min', p.last, isNum(p.lastTime) && isNum(p.last) ? intervall(p.lastTime) : ''],
+         ['Spitze Monat', p.month, isNum(p.month) ? tagZeit(p.monthTime) : ''],
+         ['Spitze Jahr', p.year, isNum(p.year) ? tagZeit(p.yearTime) : '']].forEach(function (z, i) {
+            var f = peak.paare[i];
+            setText(f.l, z[0]);
+            setZahl(f.n, lst(z[1], 'W'));
+            setText(f.w, z[2] || '\u00a0');
+        });
     }
 
     // ------------------------------------------------------------------
     //  Strompreis
     // ------------------------------------------------------------------
-    var preisGeo = null;
+    var preisGeo = null, preisSig = '';
     function preisItems() {
         var now = nowSec(), past = isNum(S.cfg.pricePast) ? S.cfg.pricePast : 0;
         return ((S.price && S.price.items) || []).filter(function (it) { return it[1] > now - past * 3600; });
     }
 
     function zeichnePreis() {
-        $('k-price').style.display = S.cfg.hasPrice === false ? 'none' : '';
+        setCss($('k-price'), 'display', S.cfg.hasPrice === false ? 'none' : '');
         var items = preisItems(), now = nowSec();
         var heute = D(now).getUTCDate();
         var wann = function (ts) { var d = D(ts); return (d.getUTCDate() !== heute ? WD[d.getUTCDay()] + ' ' : '') + uhr(d); };
         var mm = '';
-        if (isNum(S.price.current)) { mm += '<b>Aktuell ' + nf(S.price.current, 2) + ' ct</b>'; }
+        if (isNum(S.pc)) { mm += '<b>Aktuell ' + nf(S.pc, 2) + ' ct</b>'; }
         if (items.length) {
             var vals = items.map(function (it) { return it[2]; });
             var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
@@ -703,10 +810,15 @@ body { overflow: auto; }
 
         var svg = $('price-svg');
         var W = svg.clientWidth, H = svg.clientHeight;
+        var aktuell = -1;
+        for (var ai = 0; ai < items.length; ai++) { if (items[ai][0] <= now && now < items[ai][1]) { aktuell = ai; break; } }
+        var sig = [W, H, S.priceVer, items.length, aktuell].join('|');
+        if (sig === preisSig) { return; }
+        preisSig = sig;
         preisGeo = null;
         if (!items.length) { svg.innerHTML = ''; zeigeLeer('price-box', 'Keine Marktdaten vorhanden'); return; }
         zeigeLeer('price-box', '');
-        if (W < 50 || H < 40) { return; }
+        if (W < 50 || H < 40) { preisSig = ''; return; }
 
         var schmal = W < 500, fs = schmal ? 10 : 11;
         var L = schmal ? 30 : 42, R = 4, T = 6, B = 22;
@@ -811,6 +923,7 @@ body { overflow: auto; }
         if (key === 'grid') { return S.grid; }
         if (key === 'temp') { return S.temp; }
         if (key === 'peak') { return S.peak; }
+        if (key === 'total') { return S.total; }
         var m = /^t(\d+)$/.exec(key || '');
         return m ? S.trafos[+m[1]] : null;
     }
@@ -830,14 +943,15 @@ body { overflow: auto; }
     });
 
     function oeffne(key) {
-        POP.open = true; POP.key = key; POP.range = 'day'; POP.offset = 0; POP.data = null;
+        POP.open = true; POP.key = key; POP.range = 'day'; POP.offset = 0; POP.data = null; kz.sig = '';
         if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
         preisWeg();
         var d = daten(key) || {};
-        $('pop-title').textContent = key === 'temp' ? (S.cfg.titleTemp || 'Außentemperatur') : (key === 'peak' ? 'Lastspitze 15 min' : (d.name || ''));
+        $('pop-title').textContent = key === 'temp' ? (S.cfg.titleTemp || 'Außentemperatur') : (key === 'peak' ? 'Lastspitze 15 min' : (key === 'total' ? 'Gesamt' : (d.name || '')));
         var sigma = (key === 'grid' || key === 'peak') && (berechnet('P') || (key === 'grid' && (berechnet('S') || berechnet('E'))))
             ? ' · ohne Netzmessung aus der Summe der Trafos berechnet' : '';
-        $('pop-sub').innerHTML = esc((key === 'temp' ? 'Temperaturverlauf' : key === 'peak' ? 'Mittlerer Bezug je Viertelstunde am Netzanschluss' + sigma : (key === 'grid' ? 'Netzanschluss · Wirkleistung, Scheinleistung, Bezug und Einspeisung' : 'Transformator · Wirkleistung, Scheinleistung und Wirkarbeit'))
+        $('pop-sub').innerHTML = esc((key === 'temp' ? 'Temperaturverlauf' : key === 'peak' ? 'Mittlerer Bezug je Viertelstunde am Netzanschluss' + sigma
+            : key === 'total' ? 'Summe aller Trafos · Wirkleistung, Scheinleistung und Wirkarbeit, eigene Aufzeichnung' : (key === 'grid' ? 'Netzanschluss · Wirkleistung, Scheinleistung, Bezug und Einspeisung' : 'Transformator · Wirkleistung, Scheinleistung und Wirkarbeit'))
             + (key === 'grid' ? sigma : '')) + '<span class="nur-gross"> · Maus über ein Diagramm = alle Werte zu diesem Zeitpunkt</span>';
         $('pop').hidden = false;
         $('pop-box').scrollTop = 0;
@@ -850,44 +964,65 @@ body { overflow: auto; }
         $('pop').hidden = true;
     }
 
-    function pv(label, wert, sub, key, farbe) {
-        return '<div class="kc-pv' + (key ? ' key' : '') + '"><span>' + esc(label) + '</span><b' + (farbe ? ' style="color:' + farbe + '"' : '') + '>' + wert + '</b>'
-            + '<em>' + esc(sub || ' ') + '</em></div>';
-    }
-    function zeichneKennzahlen() {
-        var d = daten(POP.key) || {}, h = '';
-        if (POP.key === 'peak') {
-            var r = restzeit(d), tz = function (t) { var x = D(t); return WD[x.getUTCDay()] + ' ' + datum(x) + ' ' + intervall(t); };
-            h += pv('Hochrechnung', zahl(lst(d.proj, 'W')), 'Intervall ' + intervall(r.start), true, d.level === 'ok' ? '' : peakFarbe(d.level));
-            h += pv('Bisher Ø', zahl(lst(d.avg, 'W')), 'noch ' + r.text);
-            h += pv('Letzte Viertelstunde', zahl(lst(d.last, 'W')), isNum(d.lastTime) ? intervall(d.lastTime) : '');
-            h += pv('Spitze heute', zahl(lst(d.today, 'W')), isNum(d.today) ? intervall(d.todayTime) : 'noch keine');
-            h += pv('Spitze Monat', zahl(lst(d.month, 'W')), d.month !== null ? tz(d.monthTime) : 'noch keine');
-            h += pv('Spitze Jahr', zahl(lst(d.year, 'W')), d.year !== null ? tz(d.yearTime) : 'noch keine');
-            h += pv(d.refLabel || 'Referenz', zahl(lst(d.ref, 'W')), 'Warnung ab ' + nf((d.warn || 0) * 100, 0) + ' %');
-        } else if (POP.key === 'temp') {
-            h += pv('Aktuell', isNum(d.value) ? nf(d.value, 1) + '<small>°C</small>' : '–', 'Außentemperatur', true);
-            h += pv('Minimum heute', isNum(d.min) ? nf(d.min, 1) + '<small>°C</small>' : '–', 'seit 00:00 Uhr');
-            h += pv('Maximum heute', isNum(d.max) ? nf(d.max, 1) + '<small>°C</small>' : '–', 'seit 00:00 Uhr');
+    // Kennzahlen als Liste: id, Beschriftung, [Zahl, Einheit], Untertitel, Hauptwert, Farbe
+    function kennzahlen(key) {
+        var d = daten(key) || {}, z = [];
+        var add = function (id, label, wert, sub, haupt, farbe) { z.push({ id: id, label: label, wert: wert, sub: sub, haupt: !!haupt, farbe: farbe || '' }); };
+        if (key === 'peak') {
+            var r = peakJetzt(), tz = function (t) { var x = D(t); return WD[x.getUTCDay()] + ' ' + datum(x) + ' ' + intervall(t); };
+            if (!r) { return z; }
+            add('proj', 'Hochrechnung', lst(r.proj, 'W'), 'Intervall ' + intervall(r.start), true, r.level === 'ok' ? '' : peakFarbe(r.level));
+            add('avg', 'Bisher Ø', lst(r.avg, 'W'), 'noch ' + r.rest);
+            add('last', 'Letzte Viertelstunde', lst(d.last, 'W'), isNum(d.lastTime) && isNum(d.last) ? intervall(d.lastTime) : '');
+            add('today', 'Spitze heute', lst(d.today, 'W'), isNum(d.today) ? intervall(d.todayTime) : 'noch keine');
+            add('month', 'Spitze Monat', lst(d.month, 'W'), isNum(d.month) ? tz(d.monthTime) : 'noch keine');
+            add('year', 'Spitze Jahr', lst(d.year, 'W'), isNum(d.year) ? tz(d.yearTime) : 'noch keine');
+            add('ref', d.refLabel || 'Referenz', lst(d.ref, 'W'), 'Warnung ab ' + nf((d.warn || 0) * 100, 0) + ' %');
+        } else if (key === 'temp') {
+            add('v', 'Aktuell', isNum(d.value) ? [nf(d.value, 1), '°C'] : ['–', ''], 'Außentemperatur', true);
+            add('min', 'Minimum heute', isNum(d.min) ? [nf(d.min, 1), '°C'] : ['–', ''], 'seit 00:00 Uhr');
+            add('max', 'Maximum heute', isNum(d.max) ? [nf(d.max, 1), '°C'] : ['–', ''], 'seit 00:00 Uhr');
         } else {
-            var istNetz = POP.key === 'grid';
-            var label = istNetz && isNum(d.P) ? (d.P < 0 ? 'Einspeisung' : 'Bezug') : 'Wirkleistung';
-            var quelle = function (m, normal) { return istNetz && berechnet(m) ? 'Σ Trafos' : normal; };
-            h += pv(label, zahl(lst(istNetz && isNum(d.P) ? Math.abs(d.P) : d.P, 'W')), istNetz ? quelle('P', 'Wirkleistung am Netzanschluss') : 'Wirkleistung jetzt', true);
-            if (d.hasS) { h += pv('Scheinleistung', zahl(lst(d.S, 'VA')), quelle('S', 'jetzt')); }
-            if (isNum(d.P) && isNum(d.S) && d.S > 0) { h += pv('cos φ', nf(Math.min(1, Math.abs(d.P) / d.S), 3), 'Wirkleistung / Scheinleistung'); }
+            var istNetz = key === 'grid', istGesamt = key === 'total';
+            var quelle = function (m, normal) { return istGesamt ? 'Summe der Trafos' : (istNetz && berechnet(m) ? 'Σ Trafos' : normal); };
+            add('P', istNetz && isNum(d.P) ? (d.P < 0 ? 'Einspeisung' : 'Bezug') : 'Wirkleistung', lst(istNetz && isNum(d.P) ? Math.abs(d.P) : d.P, 'W'),
+                istNetz || istGesamt ? quelle('P', 'Wirkleistung am Netzanschluss') : 'Wirkleistung jetzt', true);
+            if (d.hasS) { add('S', 'Scheinleistung', lst(d.S, 'VA'), quelle('S', 'jetzt')); }
+            add('cos', 'cos φ', isNum(d.P) && isNum(d.S) && d.S > 0 ? [nf(Math.min(1, Math.abs(d.P) / d.S), 3), ''] : ['–', ''], 'Wirkleistung / Scheinleistung');
             var l = auslastung(d);
-            if (l !== null) { h += pv('Auslastung', nf(l * 100, 1) + '<small>%</small>', 'von ' + nf(d.nominal, 0) + ' kVA', false, lastFarbe(l)); }
+            if (isNum(d.nominal) && d.nominal > 0) { add('l', 'Auslastung', l !== null ? [nf(l * 100, 1), '%'] : ['–', ''], 'von ' + nf(d.nominal, 0) + ' kVA' + (istGesamt ? ' (Summe Nennleistung)' : ''), false, l !== null ? lastFarbe(l) : ''); }
             if (d.hasE) {
-                h += pv(istNetz ? 'Bezug heute' : 'Wirkarbeit heute', zahl(arb(d.Etoday)), quelle('E', 'seit 00:00 Uhr'));
-                h += pv(istNetz ? 'Zählerstand Bezug' : 'Zählerstand', zahl(arb(d.E)), quelle('E', 'Wirkarbeit gesamt'));
+                add('Et', istNetz ? 'Bezug heute' : 'Wirkarbeit heute', arb(d.Etoday), quelle('E', 'seit 00:00 Uhr'));
+                add('E', istNetz ? 'Zählerstand Bezug' : 'Zählerstand', arb(d.E), quelle('E', 'Wirkarbeit gesamt'));
             }
             if (istNetz && d.hasEX) {
-                h += pv('Einspeisung heute', zahl(arb(d.EXtoday)), 'seit 00:00 Uhr');
-                h += pv('Zählerstand Einspeisung', zahl(arb(d.EX)), 'Einspeisung gesamt');
+                add('EXt', 'Einspeisung heute', arb(d.EXtoday), 'seit 00:00 Uhr');
+                add('EX', 'Zählerstand Einspeisung', arb(d.EX), 'Einspeisung gesamt');
             }
         }
-        setze('pop-kz', h);
+        return z;
+    }
+
+    var kz = { sig: '', refs: {} };
+    function zeichneKennzahlen() {
+        var liste = kennzahlen(POP.key), box = $('pop-kz');
+        var sig = POP.key + ':' + liste.map(function (x) { return x.id; }).join(',');
+        if (sig !== kz.sig) {
+            box.innerHTML = '';
+            kz = { sig: sig, refs: {} };
+            liste.forEach(function (x) {
+                var e = baue('<div class="kc-pv' + (x.haupt ? ' key' : '') + '"><span></span><b></b><em></em></div>');
+                box.appendChild(e);
+                kz.refs[x.id] = { l: e.children[0], b: e.children[1], s: e.children[2] };
+            });
+        }
+        liste.forEach(function (x) {
+            var r = kz.refs[x.id];
+            setText(r.l, x.label);
+            setZahl(r.b, x.wert);
+            setCss(r.b, 'color', x.farbe);
+            setText(r.s, x.sub || '\u00a0');
+        });
     }
 
     function zeitraum(range, offset) {
@@ -984,8 +1119,9 @@ body { overflow: auto; }
         var meta = METRIK[s.metric] || { name: s.metric, farbe: BLAU };
         var name = meta.name;
         if (POP.key === 'grid' && s.metric === 'E') { name = 'Bezug'; }
-        if (s.calc) { name += ' (Σ Trafos)'; }
-        var head = '<div class="kc-psec">' + esc(name) + ' <span>';
+        if (s.calc) { name += POP.key === 'total' ? ' (aus den Trafo-Archiven berechnet)' : ' (Σ Trafos)'; }
+        var seit = isNum(s.since) ? '<span title="Vorher aus den Archiven der Trafos summiert">aufgezeichnet seit ' + WD[D(s.since).getUTCDay()] + ' ' + datum(D(s.since)) + ' ' + uhr(D(s.since)) + ' · </span>' : '';
+        var head = '<div class="kc-psec">' + esc(name) + ' <span>' + seit;
         if (s.error) { return head + esc(s.unit) + '</span></div><div class="kc-na">' + esc(s.error) + '</div>'; }
         if (!s.points.length) { return head + esc(s.unit) + '</span></div><div class="kc-na">Keine Daten im gewählten Zeitraum.</div>'; }
         var mm = '', leg = '';
@@ -1165,7 +1301,15 @@ body { overflow: auto; }
     if (window.ResizeObserver) { var ro = new ResizeObserver(groesse); ro.observe($('ev')); ro.observe($('flow-box')); ro.observe($('price-box')); }
     else { window.addEventListener('resize', groesse); }
     // Markierung "jetzt" beim Preis und Live-Anzeige mitführen
-    setInterval(function () { zeichnePreis(); zeichneKopf(); }, 30000);
-    setInterval(function () { zeichnePeak(); if (POP.open && POP.key === 'peak') { zeichneKennzahlen(); } }, 1000);
+    // Sekundentakt: Lastspitze, Restzeit, Live-Anzeige; Preisdiagramm nur beim Intervallwechsel neu
+    setInterval(function () {
+        zeichneKopf();
+        zeichnePeak();
+        zeichnePreis();
+        if (POP.open && POP.key === 'peak') { zeichneKennzahlen(); }
+    }, 1000);
+    setze('k-foot', 'Auslastung = Scheinleistung / Nennleistung: &lt; 80 % grün · &lt; 100 % gelb · ab 100 % rot · '
+        + 'Lastspitze: Hochrechnung = bisheriger Bezug + aktuelle Leistung bis Intervallende · '
+        + 'Punkte zeigen die Flussrichtung: blau = Bezug, grün = Einspeisung · Kacheln und Karten mit ⤢ anklicken = Verlauf und Details');
 })();
 </script>

@@ -40,12 +40,8 @@
                         {
                             "type": "Select",
                             "name": "GridPowerUnit",
-                            "caption": "Einheit Leistung",
+                            "caption": "Einheit Rohwert Leistung",
                             "options": [
-                                {
-                                    "caption": "Automatisch (aus Profil der Variable)",
-                                    "value": 0
-                                },
                                 {
                                     "caption": "W / VA",
                                     "value": 0.001
@@ -63,12 +59,8 @@
                         {
                             "type": "Select",
                             "name": "GridEnergyUnit",
-                            "caption": "Einheit Wirkarbeit",
+                            "caption": "Einheit Rohwert Wirkarbeit",
                             "options": [
-                                {
-                                    "caption": "Automatisch (aus Profil der Variable)",
-                                    "value": 0
-                                },
                                 {
                                     "caption": "Wh",
                                     "value": 0.001
@@ -104,6 +96,10 @@
                 {
                     "type": "Label",
                     "caption": "Ohne Netzmessung: Nicht zugewiesene Werte (Wirkleistung, Scheinleistung, Wirkarbeit Bezug) werden automatisch aus der Summe der Trafos gebildet – auch für Lastspitze und Verläufe. Die Kachel kennzeichnet sie mit „Σ Trafos“."
+                },
+                {
+                    "type": "Label",
+                    "caption": "Einheiten beziehen sich auf den Rohwert der Variable, nicht auf die Anzeige der Variablendarstellung."
                 }
             ]
         },
@@ -158,17 +154,13 @@
                             }
                         },
                         {
-                            "caption": "Einheit Leistung",
+                            "caption": "Einheit Rohwert Leistung",
                             "name": "PowerUnit",
-                            "width": "150px",
-                            "add": 0,
+                            "width": "170px",
+                            "add": 0.001,
                             "edit": {
                                 "type": "Select",
                                 "options": [
-                                    {
-                                        "caption": "Automatisch",
-                                        "value": 0
-                                    },
                                     {
                                         "caption": "W / VA",
                                         "value": 0.001
@@ -185,17 +177,13 @@
                             }
                         },
                         {
-                            "caption": "Einheit Arbeit",
+                            "caption": "Einheit Rohwert Arbeit",
                             "name": "EnergyUnit",
-                            "width": "150px",
-                            "add": 0,
+                            "width": "170px",
+                            "add": 0.001,
                             "edit": {
                                 "type": "Select",
                                 "options": [
-                                    {
-                                        "caption": "Automatisch",
-                                        "value": 0
-                                    },
                                     {
                                         "caption": "Wh",
                                         "value": 0.001
@@ -226,6 +214,10 @@
                 {
                     "type": "Label",
                     "caption": "Mit Nennleistung > 0 wird um das Trafo-Symbol die Auslastung (Scheinleistung / Nennleistung) als Ring angezeigt."
+                },
+                {
+                    "type": "Label",
+                    "caption": "Einheiten beziehen sich auf den Rohwert der Variable (Wert im Archiv bzw. GetValue), nicht auf die Anzeige der Variablendarstellung."
                 }
             ]
         },
@@ -280,6 +272,28 @@
                 {
                     "type": "Label",
                     "caption": "„Zählerstand“ setzt einen fein auflösenden, archivierten Bezugszähler voraus; die Hochrechnung nutzt immer die Wirkleistung."
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Gesamtwerte (Summe der Trafos)",
+            "items": [
+                {
+                    "type": "NumberSpinner",
+                    "name": "TotalInterval",
+                    "caption": "Aufzeichnung alle",
+                    "suffix": "s",
+                    "minimum": 0,
+                    "maximum": 3600
+                },
+                {
+                    "type": "Label",
+                    "caption": "Schreibt Gesamt Wirkleistung, Gesamt Scheinleistung und Gesamt Wirkarbeit (Summe aller Trafos) in eigene Variablen und zeichnet sie im Archiv auf (Wirkarbeit als Zähler). 0 = keine Aufzeichnung."
+                },
+                {
+                    "type": "Label",
+                    "caption": "Geschrieben wird nur, wenn alle Trafos einen Wert liefern. Den Verlauf öffnet die mittlere Kachel (Gebäude/Logo) im Energiefluss."
                 }
             ]
         },
