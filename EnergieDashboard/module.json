@@ -1,0 +1,11 @@
+{
+  "id": "{D1497067-EA35-491B-877D-B7A5CE36B4EF}",
+  "name": "EnergieDashboard",
+  "type": 3,
+  "vendor": "",
+  "aliases": ["Energie-Dashboard", "Energiemonitor"],
+  "parentRequirements": [],
+  "childRequirements": [],
+  "implemented": [],
+  "prefix": "EDB"
+}

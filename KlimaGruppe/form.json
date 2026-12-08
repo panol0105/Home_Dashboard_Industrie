@@ -1,0 +1,16 @@
+{
+  "elements": [
+    { "type": "Label", "caption": "Klimageräte dieses Raums. Das erste Gerät ist das Hauptgerät: Beim Angleichen übernehmen alle anderen seine Einstellungen." },
+    {
+      "type": "List", "name": "Units", "caption": "Klimageräte",
+      "add": true, "delete": true, "changeOrder": true, "rowCount": 6,
+      "columns": [
+        { "caption": "Bezeichnung (optional)", "name": "Name", "width": "220px", "add": "", "edit": { "type": "ValidationTextBox" } },
+        { "caption": "KlimaKachel-Instanz", "name": "InstanceID", "width": "auto", "add": 0,
+          "edit": { "type": "SelectInstance", "validModules": ["{B3F6A912-4D7E-4C58-9A21-6E0D8C3F5B74}"] } }
+      ]
+    },
+    { "type": "CheckBox", "name": "ShowLock", "caption": "Sperr-Taste in der Kachel anzeigen" },
+    { "type": "CheckBox", "name": "AutoSync", "caption": "Abweichungen automatisch angleichen (z. B. nach Bedienung über die Fernbedienung am Gerät)" }
+  ]
+}

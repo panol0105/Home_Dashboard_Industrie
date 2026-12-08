@@ -1,0 +1,11 @@
+{
+  "id": "{BEA869E9-C99E-4977-A036-A5AD49D29171}",
+  "name": "StatusZentrale",
+  "type": 3,
+  "vendor": "",
+  "aliases": ["Status-Zentrale", "Licht-Status"],
+  "parentRequirements": [],
+  "childRequirements": [],
+  "implemented": [],
+  "prefix": "STZ"
+}

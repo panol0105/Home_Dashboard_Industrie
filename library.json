@@ -1,12 +1,12 @@
 {
-    "id": "{FA7A3075-6F9B-44A8-B903-2A6A92ADA0FE}",
-    "name": "Energieverteilung",
-    "author": "",
+    "id": "{7A1C3E52-9B4D-4F21-8E6A-3D5C2B1A0F11}",
+    "name": "SymconModule",
+    "author": "Patrick",
     "url": "",
     "compatibility": {
         "version": "7.1"
     },
-    "version": "1.0",
-    "build": 1,
-    "date": 0
+    "version": "4.3.2",
+    "build": 34,
+    "date": 1796287727
 }

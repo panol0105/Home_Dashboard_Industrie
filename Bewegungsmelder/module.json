@@ -1,0 +1,11 @@
+{
+  "id": "{3288BDA6-4CDF-4296-9748-E4D87C8E39ED}",
+  "name": "Bewegungsmelder",
+  "type": 3,
+  "vendor": "",
+  "aliases": ["Bewegungsmelder", "Präsenzmelder"],
+  "parentRequirements": [],
+  "childRequirements": [],
+  "implemented": [],
+  "prefix": "BWM"
+}

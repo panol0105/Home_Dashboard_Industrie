@@ -1,0 +1,11 @@
+{
+  "id": "{4815D797-61E7-4886-A01A-5AE41C730C17}",
+  "name": "Szenen",
+  "type": 3,
+  "vendor": "",
+  "aliases": ["Szenen-Kachel"],
+  "parentRequirements": [],
+  "childRequirements": [],
+  "implemented": [],
+  "prefix": "SZN"
+}
