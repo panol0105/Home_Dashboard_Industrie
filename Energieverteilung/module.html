@@ -135,6 +135,23 @@ body { overflow: auto; }
 .kc-tab .teil { color: #94a3b8; font-style: italic; }
 .kc-tab .neu { color: #dc2626; font-weight: 600; }
 
+/* Eingabe Monatswerte */
+.kc-edit { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; background: #f8fafc; border: 1px solid #e1e8f0; border-radius: 12px; padding: 10px 14px; margin-top: 8px; }
+.kc-edit label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.kc-edit label span { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.kc-edit input, .kc-edit select { font: inherit; font-size: 14px; color: #54575A; border: 1px solid #d5dde7; border-radius: 8px; padding: 6px 10px; background: #fff; font-variant-numeric: tabular-nums; }
+.kc-edit input { width: 140px; text-align: right; }
+.kc-edit input:focus, .kc-edit select:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+.kc-edit input.fehler { border-color: #dc2626; }
+.kc-btn { cursor: pointer; border: 0; padding: 7px 16px; border-radius: 999px; background: #e2e8f0; font: inherit; font-size: 13px; font-weight: 600; color: #54575A; }
+.kc-btn.primaer { background: #2563eb; color: #fff; }
+.kc-btn.warn { background: #fee2e2; color: #b91c1c; }
+.kc-btn:disabled { opacity: .5; cursor: default; }
+.kc-msg { font-size: 12px; min-height: 1.2em; flex-basis: 100%; }
+.kc-tab tbody tr.wahl td { cursor: pointer; }
+.kc-tab tbody tr.wahl:hover td { background: #eef4fb; }
+.kc-tab tbody tr.aktiv td { background: #dbeafe !important; }
+
 /* Popup */
 .kc-pop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
     padding: calc(var(--top) + 4px) 12px 12px; box-sizing: border-box;
@@ -249,6 +266,10 @@ body { overflow: auto; }
     .kc-plegend { font-size: 10.5px; gap: 2px 10px; }
     .kc-chart svg text { font-size: 10px; }
     .kc-tab { font-size: 11px; }
+    .kc-edit { padding: 10px; gap: 8px 10px; }
+    .kc-edit label { flex: 1 1 140px; }
+    .kc-edit input { width: 100%; font-size: 16px; }   /* 16 px: kein automatisches Zoomen auf dem iPhone */
+    .kc-edit select { font-size: 16px; }
     .kc-tab th, .kc-tab td { padding: 4px 6px; }
 }
 </style>
@@ -377,6 +398,7 @@ body { overflow: auto; }
         if (!m || !m.type) { return; }
         if (m.type === 'history') { aufHistory(m); return; }
         if (m.type === 'bill') { aufBill(m); return; }
+        if (m.type === 'billSaved') { aufBillSaved(m); return; }
         if (m.type === 'state') {
             S.cfg = m.cfg || {};
             S.grid = m.grid || null;
@@ -979,7 +1001,7 @@ body { overflow: auto; }
         if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
         preisWeg();
         var d = daten(key) || {};
-        POP.year = null;
+        POP.year = null; POP.edit = null; POP.editMsg = null;
         $('pop-title').textContent = key === 'temp' ? (S.cfg.titleTemp || 'Außentemperatur') : (key === 'peak' ? 'Lastspitze 15 min' : (key === 'total' ? 'Gesamt' : (key === 'bill' ? 'Abrechnung Stromanbieter' : (d.name || ''))));
         var sigma = (key === 'grid' || key === 'peak') && (berechnet('P') || (key === 'grid' && (berechnet('S') || berechnet('E'))))
             ? ' · ohne Netzmessung aus der Summe der Trafos berechnet' : '';
@@ -1257,7 +1279,13 @@ body { overflow: auto; }
         if (!m || m.type !== 'bill') { return; }
         var a = billAuswertung(m);
         var keineDaten = !m.months.some(function (x) { return isNum(x.e) || isNum(x.p) || isNum(x.own) || isNum(x.ownP); });
-        if (keineDaten) { box.innerHTML = '<div class="kc-na" style="margin-top:16px">Für ' + m.year + ' sind keine Werte vorhanden. Monatswerte trägst du im Formular unter „Abrechnung (Stromanbieter)“ ein.</div>'; return; }
+        if (keineDaten && !S.cfg.billEdit) { box.innerHTML = '<div class="kc-na" style="margin-top:16px">Für ' + m.year + ' sind keine Werte vorhanden. Monatswerte trägst du im Formular unter „Abrechnung (Stromanbieter)“ ein.</div>'; return; }
+        if (keineDaten) {
+            box.innerHTML = '<div class="kc-na" style="margin-top:16px">Für ' + m.year + ' sind noch keine Werte vorhanden.</div>'
+                + '<div class="kc-psec">Monatswerte eintragen</div>' + eingabeHtml(m) + '<div class="kc-tabwrap">' + billTabelle(m, a) + '</div>';
+            eingabeVerbinden(box, m, a);
+            return;
+        }
 
         var html = '<div class="kc-psec">Stromverbrauch je Monat <span>MWh</span><div class="mm"><b>Summe ' + txt(kWh(a.summe)) + '</b>'
             + (a.abw !== null ? '<b style="color:' + abwFarbe(a.abw) + '">eigene Messung ' + abwText(a.abw) + '</b>' : '') + '</div></div>'
@@ -1270,13 +1298,124 @@ body { overflow: auto; }
             + '<span><i style="background:' + BLAU + ';height:9px;width:9px;border-radius:50%"></i>eigene Spitze im Monat</span>'
             + (isNum(m.limit) ? '<span><i style="background:' + ROT + ';height:2px"></i>Grenzwert ' + txt(kW1(m.limit)) + '</span>' : '') + '</div>'
             + '<div class="kc-chart" data-bill="p"></div>'
-            + '<div class="kc-psec">Monatswerte <span>Abweichung = eigene Messung gegenüber Abrechnung</span></div>'
+            + '<div class="kc-psec">Monatswerte <span>Abweichung = eigene Messung gegenüber Abrechnung'
+            + (S.cfg.billEdit ? ' · Zeile anklicken = Werte bearbeiten' : '') + '</span></div>'
+            + (S.cfg.billEdit ? eingabeHtml(m) : '')
             + '<div class="kc-tabwrap">' + billTabelle(m, a) + '</div>';
         box.innerHTML = html;
+        if (S.cfg.billEdit) { eingabeVerbinden(box, m, a); }
         POP.charts = [];
         var schmal = box.clientWidth < 500;
         monatsDiagramm(box.querySelector('[data-bill="e"]'), m, a, 'e', schmal ? 190 : 230);
         monatsDiagramm(box.querySelector('[data-bill="p"]'), m, a, 'p', schmal ? 170 : 210);
+    }
+
+    // Zahl wie auf der Rechnung lesen: "1.305.370", "2.404,8", "2404.8", "1305370"
+    function zahlLesen(t) {
+        t = String(t || '').replace(/\s|kWh|kW/gi, '');
+        if (t === '') { return null; }
+        if (t.indexOf(',') >= 0) { t = t.replace(/\./g, '').replace(',', '.'); }
+        else if ((t.match(/\./g) || []).length > 1 || /^\d{1,3}\.\d{3}$/.test(t)) { t = t.replace(/\./g, ''); }
+        if (!/^\d+(\.\d+)?$/.test(t)) { return NaN; }
+        return parseFloat(t);
+    }
+
+    // Vorschlag: erster Monat des Jahres ohne Verbrauch, sonst Dezember
+    function vorschlagMonat(m) {
+        for (var i = 0; i < 12; i++) { if (!isNum(m.months[i].e)) { return i + 1; } }
+        return 12;
+    }
+    // Laufender Jahreshöchstwert vor dem Monat (darf nicht unterschritten werden)
+    function hoechstwertVor(m, monat) {
+        var max = null;
+        m.months.forEach(function (x) { if (x.m < monat && isNum(x.p)) { max = max === null ? x.p : Math.max(max, x.p); } });
+        return max;
+    }
+
+    function eingabeHtml(m) {
+        if (!POP.edit || POP.edit.year !== m.year) { POP.edit = { year: m.year, m: vorschlagMonat(m), e: null, p: null }; }
+        var opt = MON.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (POP.edit.m === i + 1 ? ' selected' : '') + '>' + n + ' ' + m.year + '</option>'; }).join('');
+        return '<div class="kc-edit">'
+            + '<label>Monat<select data-f="m">' + opt + '</select></label>'
+            + '<label>Stromverbrauch<span><input data-f="e" inputmode="decimal" autocomplete="off" placeholder="z. B. 1.305.370"> kWh</span></label>'
+            + '<label>Leistung Höchstwert<span><input data-f="p" inputmode="decimal" autocomplete="off"> kW</span></label>'
+            + '<button class="kc-btn primaer" data-act="save">Speichern</button>'
+            + '<button class="kc-btn" data-act="del">Löschen</button>'
+            + '<div class="kc-msg"></div></div>';
+    }
+
+    function eingabeVerbinden(box, m, a) {
+        var ed = box.querySelector('.kc-edit');
+        var sel = ed.querySelector('[data-f=m]'), inE = ed.querySelector('[data-f=e]'), inP = ed.querySelector('[data-f=p]');
+        var msg = ed.querySelector('.kc-msg'), bSave = ed.querySelector('[data-act=save]'), bDel = ed.querySelector('[data-act=del]');
+        var meldung = function (t, farbe) { msg.textContent = t || ''; msg.style.color = farbe || ''; };
+        var fuellen = function (behalten) {
+            var x = m.months[POP.edit.m - 1], vor = m.running ? hoechstwertVor(m, POP.edit.m) : null;
+            inE.value = behalten && POP.edit.e !== null ? POP.edit.e : (isNum(x.e) ? nf(x.e, 0) : '');
+            inP.value = behalten && POP.edit.p !== null ? POP.edit.p : (isNum(x.p) ? nf(x.p, 1) : '');
+            inP.placeholder = vor !== null ? 'mind. ' + nf(vor, 1) : 'z. B. 2.404,8';
+            bDel.disabled = !isNum(x.e) && !isNum(x.p);
+            bDel.textContent = 'Löschen'; bDel.className = 'kc-btn';
+            inE.classList.remove('fehler'); inP.classList.remove('fehler');
+            box.querySelectorAll('.kc-tab tbody tr').forEach(function (tr) { tr.classList.toggle('aktiv', +tr.getAttribute('data-m') === POP.edit.m); });
+        };
+        fuellen(true);
+        if (POP.editMsg) { meldung(POP.editMsg[0], POP.editMsg[1]); POP.editMsg = null; }
+        sel.addEventListener('change', function () { POP.edit.m = +sel.value; POP.edit.e = POP.edit.p = null; meldung(''); fuellen(false); });
+        inE.addEventListener('input', function () { POP.edit.e = inE.value; });
+        inP.addEventListener('input', function () { POP.edit.p = inP.value; });
+        [inE, inP].forEach(function (inp) { inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); bSave.click(); } }); });
+        box.querySelectorAll('.kc-tab tbody tr').forEach(function (tr) {
+            tr.addEventListener('click', function () {
+                POP.edit.m = +tr.getAttribute('data-m'); POP.edit.e = POP.edit.p = null;
+                sel.value = String(POP.edit.m); meldung(''); fuellen(false);
+                ed.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                inE.focus({ preventScroll: true });
+            });
+        });
+        var senden = function (daten) {
+            bSave.disabled = bDel.disabled = true;
+            meldung('Wird gespeichert …');
+            POP.saveRid = CLIENT + '-s' + Date.now();
+            daten.rid = POP.saveRid; daten.year = m.year; daten.month = POP.edit.m;
+            if (typeof window.requestAction === 'function') { window.requestAction('BillSave', JSON.stringify(daten)); }
+            else { meldung('Speichern nur in der Symcon-Visualisierung möglich.', ROT); bSave.disabled = false; }
+        };
+        bSave.addEventListener('click', function () {
+            var e = zahlLesen(inE.value), p = zahlLesen(inP.value);
+            inE.classList.toggle('fehler', isNaN(e)); inP.classList.toggle('fehler', isNaN(p));
+            if (isNaN(e) || isNaN(p)) { meldung('Bitte Zahlen eingeben, z. B. 1.305.370 bzw. 2.404,8.', ROT); return; }
+            if (e === null && p === null) { meldung('Bitte Verbrauch und/oder Höchstwert eintragen.', ROT); return; }
+            var vor = m.running ? hoechstwertVor(m, POP.edit.m) : null;
+            if (p !== null && vor !== null && p < vor) {
+                inP.classList.add('fehler');
+                meldung('Der laufende Jahreshöchstwert kann nicht unter dem Wert der Vormonate liegen (' + nf(vor, 1) + ' kW). Im Formular lässt sich „laufender Jahreshöchstwert“ abschalten.', ROT);
+                return;
+            }
+            senden({ energy: e, peak: p });
+        });
+        bDel.addEventListener('click', function () {
+            if (bDel.className.indexOf('warn') < 0) {   // zweiter Klick bestätigt
+                bDel.className = 'kc-btn warn'; bDel.textContent = 'Wirklich löschen?';
+                setTimeout(function () { if (bDel.isConnected && !bDel.disabled) { bDel.className = 'kc-btn'; bDel.textContent = 'Löschen'; } }, 4000);
+                return;
+            }
+            senden({ delete: true });
+        });
+    }
+
+    function aufBillSaved(m) {
+        if (!POP.open || POP.key !== 'bill' || m.rid !== POP.saveRid) { return; }
+        if (!m.ok) {
+            var msg = document.querySelector('#pop-charts .kc-msg');
+            if (msg) { msg.textContent = m.error || 'Speichern fehlgeschlagen.'; msg.style.color = ROT; }
+            document.querySelectorAll('#pop-charts .kc-edit button').forEach(function (b) { b.disabled = false; });
+            return;
+        }
+        POP.edit = { year: m.year, m: m.deleted ? m.month : Math.min(12, m.month + 1), e: null, p: null };
+        POP.editMsg = [(m.deleted ? MON[m.month - 1] + ' ' + m.year + ' gelöscht.' : MON[m.month - 1] + ' ' + m.year + ' gespeichert.') + ' ✓', GRUEN];
+        POP.year = m.year;
+        fordereBill();
     }
 
     function billTabelle(m, a) {
@@ -1288,7 +1427,7 @@ body { overflow: auto; }
             var abwE = voll && isNum(x.e) ? (x.own - x.e) / x.e : null;
             var abwP = isNum(x.ownP) && isNum(x.p) && !m.running ? (x.ownP - x.p) / x.p : null;
             var pt = x.ownPT ? D(x.ownPT) : null;
-            h += '<tr>' + zelle(MON[x.m - 1])
+            h += '<tr data-m="' + x.m + '"' + (S.cfg.billEdit ? ' class="wahl' + (POP.edit && POP.edit.m === x.m ? ' aktiv' : '') + '"' : '') + '>' + zelle(MON[x.m - 1])
                 + zelle(isNum(x.e) ? txt(kWh(x.e)) : '–', isNum(x.e) ? '' : 'leer')
                 + zelle(isNum(x.own) ? txt(kWh(x.own)) + (voll ? '' : ' (' + nf((x.ownCov || 0) * 100, 0) + ' %)') : '–', isNum(x.own) ? (voll ? '' : 'teil') : 'leer')
                 + zelle(abwText(abwE), abwE === null ? 'leer' : '', abwE === null ? '' : 'color:' + abwFarbe(abwE))

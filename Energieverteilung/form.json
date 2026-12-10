@@ -411,6 +411,11 @@
                     "caption": "Höchstwert ist der laufende Jahreshöchstwert (steigt nur, wenn im Monat eine neue Jahresspitze erreicht wurde)"
                 },
                 {
+                    "type": "CheckBox",
+                    "name": "BillingEditable",
+                    "caption": "Monatswerte in der Kachel eintragen und ändern erlauben (Popup „Abrechnung“)"
+                },
+                {
                     "type": "Label",
                     "caption": "Anzeige über den Knopf „Abrechnung“ in der Kopfzeile der Kachel, mit Vergleich zur eigenen Messung (Zähler am Netzanschluss bzw. Summe der Trafo-Zähler und Viertelstunden-Aufzeichnung)."
                 },

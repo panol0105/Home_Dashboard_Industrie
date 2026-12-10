@@ -88,6 +88,7 @@ class Energieverteilung extends IPSModule
         }
         $this->RegisterPropertyString('Billing', json_encode($billing));
         $this->RegisterPropertyBoolean('BillingPeakRunning', true);
+        $this->RegisterPropertyBoolean('BillingEditable', true);
 
         $this->RegisterTimer('FlushUpdate', 0, 'IPS_RequestAction($_IPS["TARGET"], "FlushUpdate", 0);');
         $this->RegisterTimer('SlowRefresh', 0, 'IPS_RequestAction($_IPS["TARGET"], "SlowRefresh", 0);');
@@ -190,6 +191,13 @@ class Energieverteilung extends IPSModule
                 $request = is_string($Value) ? json_decode($Value, true) : $Value;
                 if (is_array($request)) {
                     $this->UpdateVisualizationValue(json_encode($this->BuildBill($request)));
+                }
+                break;
+
+            case 'BillSave':
+                $request = is_string($Value) ? json_decode($Value, true) : $Value;
+                if (is_array($request)) {
+                    $this->UpdateVisualizationValue(json_encode($this->SaveBill($request)));
                 }
                 break;
 
@@ -654,7 +662,8 @@ class Energieverteilung extends IPSModule
                 'titlePrice' => $this->ReadPropertyString('TitlePrice'),
                 'threshold'  => $this->ReadPropertyFloat('FlowThreshold'),
                 'pricePast'  => $this->ReadPropertyInteger('PricePastHours'),
-                'hasBill'    => count($this->BillingData()) > 0,
+                'hasBill'    => count($this->BillingData()) > 0 || $this->ReadPropertyBoolean('BillingEditable'),
+                'billEdit'   => $this->ReadPropertyBoolean('BillingEditable'),
                 'hasPrice'   => $this->ReadPropertyInteger('PriceMarketData') > 0 || $this->ReadPropertyInteger('PriceCurrent') > 0
             ],
             'grid'   => $grid,
@@ -1137,7 +1146,7 @@ class Energieverteilung extends IPSModule
             if ($monthStart >= $to || $days[$m] === 0 || $days[$m] === PHP_INT_MAX) {
                 continue;
             }
-            $monthEnd = min(mktime(0, 0, 0, $m + 1, 1, $year), $to);
+            $monthEnd = mktime(0, 0, 0, $m + 1, 1, $year);   // laufender Monat gilt bis zum Monatsende als unvollständig
             $possible = max(1, (int) round(($monthEnd - $monthStart) / 86400));   // round: Monate mit Zeitumstellung haben 23/25-h-Tage
             $result[$m] = ['e' => round($sum[$m], 1), 'cov' => round(min(1, $days[$m] / $possible), 3)];
         }
@@ -1170,6 +1179,59 @@ class Energieverteilung extends IPSModule
             }
         }
         return $result;
+    }
+
+    /**
+     * Monatswert aus der Kachel speichern oder löschen. Gespeichert wird in die
+     * Eigenschaft „Billing“ (dieselbe Liste wie im Formular).
+     */
+    private function SaveBill(array $request): array
+    {
+        $response = ['type' => 'billSaved', 'rid' => $request['rid'] ?? null, 'ok' => false];
+        if (!$this->ReadPropertyBoolean('BillingEditable')) {
+            return $response + ['error' => 'Das Bearbeiten in der Kachel ist im Formular gesperrt.'];
+        }
+        $year = (int) ($request['year'] ?? 0);
+        $month = (int) ($request['month'] ?? 0);
+        if ($year < 2000 || $year > 2100 || $month < 1 || $month > 12) {
+            return $response + ['error' => 'Ungültiger Monat.'];
+        }
+        $delete = !empty($request['delete']);
+        $number = function ($value, float $max)
+        {
+            if ($value === null || $value === '') {
+                return null;
+            }
+            if (!is_numeric($value) || (float) $value < 0 || (float) $value > $max) {
+                return false;
+            }
+            return (float) $value;
+        };
+        $energy = $number($request['energy'] ?? null, 1.0e10);
+        $peak = $number($request['peak'] ?? null, 1.0e7);
+        if (!$delete && ($energy === false || $peak === false)) {
+            return $response + ['error' => 'Bitte gültige Zahlen eingeben (nicht negativ).'];
+        }
+        if (!$delete && $energy === null && $peak === null) {
+            return $response + ['error' => 'Bitte Verbrauch und/oder Höchstwert eintragen.'];
+        }
+
+        $list = json_decode($this->ReadPropertyString('Billing'), true);
+        $list = array_values(array_filter(is_array($list) ? $list : [], function ($row) use ($year, $month)
+        {
+            return !((int) ($row['Year'] ?? 0) === $year && (int) ($row['Month'] ?? 0) === $month);
+        }));
+        if (!$delete) {
+            $list[] = ['Year' => $year, 'Month' => $month, 'Energy' => round((float) $energy, 3), 'Peak' => round((float) $peak, 3)];
+        }
+        usort($list, function ($a, $b)
+        {
+            return [(int) $a['Year'], (int) $a['Month']] <=> [(int) $b['Year'], (int) $b['Month']];
+        });
+        IPS_SetProperty($this->InstanceID, 'Billing', json_encode($list));
+        IPS_ApplyChanges($this->InstanceID);
+        $this->SendDebug('Abrechnung', ($delete ? 'gelöscht: ' : 'gespeichert: ') . sprintf('%04d-%02d', $year, $month), 0);
+        return ['type' => 'billSaved', 'rid' => $request['rid'] ?? null, 'ok' => true, 'year' => $year, 'month' => $month, 'deleted' => $delete];
     }
 
     private function BuildBill(array $request): array

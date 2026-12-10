@@ -111,6 +111,13 @@ Monatswerte laut Abrechnung (Stromverbrauch kWh, Leistung Höchstwert kW) werden
 Ist „Höchstwert ist der laufende Jahreshöchstwert“ aktiv (Standard), markiert die Kachel die Monate, in denen eine
 neue Jahresspitze erreicht wurde (▲, steigt der Wert gegenüber dem Vormonat).
 
+**Eintragen direkt in der Kachel:** Im Popup „Abrechnung“ gibt es über der Tabelle den Bereich zum Eintragen:
+Monat wählen (vorgeschlagen wird der erste Monat ohne Wert), Stromverbrauch und Leistung Höchstwert eingeben
+(wie auf der Rechnung, z. B. `1.305.370` bzw. `2.404,8`) und **Speichern** (oder Enter). Ein Klick auf eine Tabellenzeile
+übernimmt deren Werte zum Ändern; **Löschen** entfernt den Monat (zweiter Klick bestätigt). Gespeichert wird in dieselbe
+Liste wie im Formular. Beim laufenden Jahreshöchstwert wird ein Wert unter dem der Vormonate abgelehnt.
+Das Bearbeiten in der Kachel lässt sich im Formular abschalten („Monatswerte in der Kachel eintragen und ändern erlauben“).
+
 Der Knopf **„Abrechnung ⤢“** in der Kopfzeile öffnet je Jahr (‹ › zum Blättern):
 
 - Kennzahlen: Jahresverbrauch, Ø je Monat, Hochrechnung Jahr, Höchstwert (mit Monat), Abweichung der eigenen Messung, eigene Jahresspitze
