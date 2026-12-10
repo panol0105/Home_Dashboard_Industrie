@@ -784,7 +784,7 @@ body { overflow: auto; }
     }
 
     // Spitze des Jahres: eigene Aufzeichnung oder Abrechnung, je nachdem welcher Wert höher ist
-    function refKurz(l) { return /Abrechnung/.test(l || '') ? 'Abrechnung' : (l || ''); }
+    function refKurz(l) { return /Vorjahr/.test(l || '') ? 'Vorjahr' : (/Abrechnung/.test(l || '') ? 'Abrechnung' : (l || '')); }
     function jahresSpitze(p, tagZeit) {
         var eigen = isNum(p.year), abr = isNum(p.billYear);
         if (abr && (!eigen || p.billYear >= p.year)) { return ['Spitze Jahr', p.billYear, 'Abrechnung · ' + MON_KURZ[(p.billMonth || 1) - 1], true]; }
@@ -1030,7 +1030,7 @@ body { overflow: auto; }
         if (key === 'peak') {
             var r = peakJetzt(), tz = function (t) { var x = D(t); return WD[x.getUTCDay()] + ' ' + datum(x) + ' ' + intervall(t); };
             if (!r) { return z; }
-            var refAbr = /Abrechnung/.test(d.refLabel || '');
+            var refAbr = d.refLabel === 'Jahreshöchstwert (Abrechnung)';
             add('proj', 'Hochrechnung', lst(r.proj, 'W'), 'Intervall ' + intervall(r.start), true, r.level === 'ok' ? '' : peakFarbe(r.level));
             add('avg', 'Bisher Ø', lst(r.avg, 'W'), 'noch ' + r.rest);
             add('last', 'Letzte Viertelstunde', lst(d.last, 'W'), isNum(d.lastTime) && isNum(d.last) ? intervall(d.lastTime) : '');
@@ -1412,9 +1412,11 @@ body { overflow: auto; }
             document.querySelectorAll('#pop-charts .kc-edit button').forEach(function (b) { b.disabled = false; });
             return;
         }
-        POP.edit = { year: m.year, m: m.deleted ? m.month : Math.min(12, m.month + 1), e: null, p: null };
-        POP.editMsg = [(m.deleted ? MON[m.month - 1] + ' ' + m.year + ' gelöscht.' : MON[m.month - 1] + ' ' + m.year + ' gespeichert.') + ' ✓', GRUEN];
-        POP.year = m.year;
+        var naechstesJahr = !m.deleted && m.month === 12 && m.year < D(nowSec()).getUTCFullYear();
+        POP.year = naechstesJahr ? m.year + 1 : m.year;
+        POP.edit = { year: POP.year, m: m.deleted ? m.month : (naechstesJahr ? 1 : Math.min(12, m.month + 1)), e: null, p: null };
+        POP.editMsg = [(m.deleted ? MON[m.month - 1] + ' ' + m.year + ' gelöscht.' : MON[m.month - 1] + ' ' + m.year + ' gespeichert.') + ' ✓'
+            + (naechstesJahr ? ' Weiter mit ' + POP.year + '.' : ''), GRUEN];
         fordereBill();
     }
 

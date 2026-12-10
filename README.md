@@ -133,8 +133,9 @@ Im Bereich **Lastspitze 15 min** sind die abgerechneten Spitzen ebenfalls eingeb
 - Popup, Knopf **„Jahr“**: Höchstwert je Monat laut Abrechnung (Stufenlinie, neue Jahresspitzen rot) und höchste eigene
   Viertelstunde je Monat (blau) mit Tabelle; ‹ › blättert durch die Jahre
 
-Ohne Grenzwert verwendet die Lastspitzen-Warnung den höchsten abgerechneten Wert des laufenden Jahres als Referenz
-(„Jahreshöchstwert (Abrechnung)“), solange die eigene Jahresspitze darunter liegt.
+Ohne Grenzwert verwendet die Lastspitzen-Warnung als Referenz den höchsten dieser Werte: eigene Jahresspitze,
+abgerechneter Jahreshöchstwert des laufenden Jahres und Spitze des Vorjahres (Abrechnung bzw. eigene Aufzeichnung).
+Dadurch meldet die Warnung nach dem Jahreswechsel nicht jede Viertelstunde als drohende Spitze.
 Hinweis: Wird ohne Netzmessung mit der Summe der Trafo-Zähler verglichen, fehlen dort die Trafoverluste –
 die eigene Messung liegt dann systematisch etwas unter der Abrechnung.
 
@@ -172,7 +173,18 @@ Die Summe gilt auch für die Viertelstunden-Lastspitze und die Verläufe im Popu
 Berechnete Werte sind in Kopfzeile, Netz-Kachel und Popup mit „Σ Trafos“ gekennzeichnet; die Differenz Netz − Trafos entfällt dann.
 Verluste der Trafos und Verbraucher, die nicht über die Trafos laufen, sind in der Summe nicht enthalten.
 
-## 8. Hinweise
+## 8. Dauerbetrieb
+
+Das Modul läuft ohne Eingriff unbegrenzt weiter:
+
+- Viertelstunden, Monats- und Jahresspitzen werden zu jedem Monats- bzw. Jahreswechsel automatisch neu begonnen;
+  die alte Jahresspitze bleibt als Vorjahresspitze erhalten (auch über Neustarts).
+- Nach einem Neustart von Symcon werden Timer und Spitzen automatisch aus dem Archiv wiederhergestellt.
+- Abrechnung: für jedes neue Jahr einfach die Monatswerte eintragen; nach Dezember wechselt die Eingabe ins neue Jahr.
+- Speicherbedarf: Die Viertelstunden ergeben ca. 35.000 Werte pro Jahr. Die Gesamtwerte werden standardmäßig alle 10 s
+  geschrieben (nur bei Änderung) – bei sehr großem Archiv das Intervall unter „Gesamtwerte“ z. B. auf 60 s erhöhen.
+
+## 9. Hinweise
 
 - Wirkarbeit-Zähler am besten mit **Aggregationstyp „Zähler“** loggen. Bei „Standard“ rechnet das Modul
   näherungsweise mit Max − Min je Zeitabschnitt bzw. mit dem letzten Wert vor Mitternacht.

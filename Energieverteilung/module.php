@@ -90,6 +90,8 @@ class Energieverteilung extends IPSModule
         $this->RegisterPropertyBoolean('BillingPeakRunning', true);
         $this->RegisterPropertyBoolean('BillingEditable', true);
 
+        $this->RegisterAttributeString('PeakPrevYear', '');
+
         $this->RegisterTimer('FlushUpdate', 0, 'IPS_RequestAction($_IPS["TARGET"], "FlushUpdate", 0);');
         $this->RegisterTimer('SlowRefresh', 0, 'IPS_RequestAction($_IPS["TARGET"], "SlowRefresh", 0);');
         $this->RegisterTimer('Quarter', 0, 'IPS_RequestAction($_IPS["TARGET"], "Quarter", 0);');
@@ -464,6 +466,8 @@ class Energieverteilung extends IPSModule
     public function GetConfigurationForm()
     {
         $form = json_decode((string) file_get_contents(__DIR__ . '/form.json'), true);
+        // Neue Zeilen der Abrechnung mit dem aktuellen Jahr vorbelegen
+        $this->SetBillingAddYear($form['elements'], (int) date('Y'));
         $warnings = $this->UnitWarnings();
         if (count($warnings) > 0) {
             $items = [];
@@ -473,6 +477,24 @@ class Energieverteilung extends IPSModule
             array_unshift($form['elements'], ['type' => 'ExpansionPanel', 'caption' => 'Einheiten prüfen (' . count($warnings) . ')', 'expanded' => true, 'items' => $items]);
         }
         return json_encode($form);
+    }
+
+    private function SetBillingAddYear(array &$elements, int $year): void
+    {
+        foreach ($elements as &$element) {
+            if (($element['name'] ?? '') === 'Billing' && isset($element['columns'])) {
+                foreach ($element['columns'] as &$column) {
+                    if ($column['name'] === 'Year') {
+                        $column['add'] = $year;
+                    }
+                }
+                unset($column);
+            }
+            if (isset($element['items']) && is_array($element['items'])) {
+                $this->SetBillingAddYear($element['items'], $year);
+            }
+        }
+        unset($element);
     }
 
     /** Summe der aktuellen Werte; null, wenn kein Teil einen Wert liefert */
@@ -1587,7 +1609,12 @@ class Energieverteilung extends IPSModule
             $this->SetValue('PeakMonthTime', $end - 900);
         }
         $year = date('Y', $end - 1);
-        if (date('Y', (int) $this->GetValue('PeakYearTime')) !== $year || $value > $this->GetValue('PeakYear')) {
+        $oldTime = (int) $this->GetValue('PeakYearTime');
+        if ($oldTime > 0 && (int) date('Y', $oldTime) === (int) $year - 1 && (float) $this->GetValue('PeakYear') > 0) {
+            // Jahreswechsel: bisherige Jahresspitze wird zur Vorjahresspitze
+            $this->WriteAttributeString('PeakPrevYear', json_encode(['y' => (int) $year - 1, 'v' => (float) $this->GetValue('PeakYear'), 't' => $oldTime]));
+        }
+        if (date('Y', $oldTime) !== $year || $value > $this->GetValue('PeakYear')) {
             $this->SetValue('PeakYear', $value);
             $this->SetValue('PeakYearTime', $end - 900);
         }
@@ -1635,21 +1662,51 @@ class Energieverteilung extends IPSModule
             $this->SetValue('PeakMonth', $best[1]);
             $this->SetValue('PeakMonthTime', $best[0]);
         }
-        // Jahr: Tag mit dem höchsten Wert suchen, dann den genauen Zeitpunkt
-        $days = @AC_GetAggregatedValues($archiveID, $id, self::AGG_DAY, $yearStart, $now, 0);
-        if (is_array($days) && count($days) > 0) {
-            $day = null;
-            foreach ($days as $row) {
-                if ($day === null || (float) $row['Max'] > (float) $day['Max']) {
-                    $day = $row;
-                }
-            }
-            $best = $this->MaxLogged($archiveID, $id, max($yearStart, (int) $day['TimeStamp']), min($now, (int) $day['TimeStamp'] + 86400 + 60));
-            if ($best !== null) {
-                $this->SetValue('PeakYear', $best[1]);
-                $this->SetValue('PeakYearTime', $best[0]);
+        $best = $this->YearPeakLogged($archiveID, $id, $yearStart, $now);
+        if ($best !== null) {
+            $this->SetValue('PeakYear', $best[1]);
+            $this->SetValue('PeakYearTime', $best[0]);
+        }
+        $previous = (int) date('Y', $now) - 1;
+        $best = $this->YearPeakLogged($archiveID, $id, mktime(0, 0, 0, 1, 1, $previous), $yearStart);
+        if ($best !== null) {
+            $this->WriteAttributeString('PeakPrevYear', json_encode(['y' => $previous, 'v' => $best[1], 't' => $best[0]]));
+        }
+    }
+
+    /** Höchste Viertelstunde in einem Zeitraum: erst den Tag über die Tagesmaxima, dann den genauen Zeitpunkt */
+    private function YearPeakLogged(int $archiveID, int $id, int $from, int $to): ?array
+    {
+        $days = @AC_GetAggregatedValues($archiveID, $id, self::AGG_DAY, $from, $to, 0);
+        if (!is_array($days) || count($days) === 0) {
+            return null;
+        }
+        $day = null;
+        foreach ($days as $row) {
+            if ($day === null || (float) $row['Max'] > (float) $day['Max']) {
+                $day = $row;
             }
         }
+        if ((float) $day['Max'] <= 0) {
+            return null;
+        }
+        return $this->MaxLogged($archiveID, $id, max($from, (int) $day['TimeStamp']), min($to + 60, (int) $day['TimeStamp'] + 86400 + 60));
+    }
+
+    /** Spitze des Vorjahres: höherer Wert aus Abrechnung und eigener Aufzeichnung */
+    private function PreviousYearPeak(): ?array
+    {
+        $year = (int) date('Y', $this->Now()) - 1;
+        $best = null;
+        $billed = $this->BilledYearPeak($year);
+        if ($billed !== null) {
+            $best = [$billed, 'Vorjahresspitze (Abrechnung)'];
+        }
+        $own = json_decode($this->ReadAttributeString('PeakPrevYear'), true);
+        if (is_array($own) && (int) ($own['y'] ?? 0) === $year && (float) $own['v'] > 0 && ($best === null || (float) $own['v'] > $best[0])) {
+            $best = [round((float) $own['v'], 3), 'Vorjahresspitze'];
+        }
+        return $best;
     }
 
     /** [Intervallbeginn, Wert] des höchsten archivierten Viertelstundenwerts */
@@ -1683,12 +1740,28 @@ class Energieverteilung extends IPSModule
         if ($limit > 0) {
             return [$limit, 'Grenzwert'];
         }
+        // Ohne Grenzwert: höchster Wert aus eigener Jahresspitze, abgerechnetem Jahreshöchstwert
+        // und Vorjahresspitze – so meldet die Warnung im Januar nicht jede Viertelstunde
+        $candidates = [];
         $year = $this->CurrentPeak('PeakYear', 'Y');
-        $billed = $this->BilledYearPeak((int) date('Y', $this->Now()));
-        if ($billed !== null && ($year === null || $billed >= $year)) {
-            return [$billed, 'Jahreshöchstwert (Abrechnung)'];
+        if ($year !== null) {
+            $candidates[] = [$year, 'Jahresspitze'];
         }
-        return [$year, 'Jahresspitze'];
+        $billed = $this->BilledYearPeak((int) date('Y', $this->Now()));
+        if ($billed !== null) {
+            $candidates[] = [$billed, 'Jahreshöchstwert (Abrechnung)'];
+        }
+        $previous = $this->PreviousYearPeak();
+        if ($previous !== null) {
+            $candidates[] = $previous;
+        }
+        $best = [null, 'Jahresspitze'];
+        foreach ($candidates as $candidate) {
+            if ($best[0] === null || $candidate[0] > $best[0]) {
+                $best = $candidate;
+            }
+        }
+        return $best;
     }
 
     /** Spitze nur liefern, wenn sie aus dem laufenden Monat bzw. Jahr stammt */
@@ -1712,6 +1785,10 @@ class Energieverteilung extends IPSModule
         $billed = $this->BilledYearPeak((int) date('Y', $this->Now()));
         if ($billed !== null) {
             $lines[] = ['label' => 'Jahreshöchstwert Abrechnung', 'value' => $billed, 'color' => '#7c3aed'];
+        }
+        $previous = $this->PreviousYearPeak();
+        if ($previous !== null) {
+            $lines[] = ['label' => $previous[1], 'value' => $previous[0], 'color' => '#64748b'];
         }
         $year = $this->CurrentPeak('PeakYear', 'Y');
         if ($year !== null) {
