@@ -79,6 +79,16 @@ class Energieverteilung extends IPSModule
         // Aufzeichnung der Gesamtwerte (Summe der Trafos)
         $this->RegisterPropertyInteger('TotalInterval', 10);
 
+        // Abrechnung des Stromanbieters: Monatswerte (Verbrauch kWh, Höchstleistung kW)
+        $billing = [];
+        $energy = [1346933, 1288060, 1449222, 1166535, 1356589, 1484279, 1496106, 1459933, 1397677, 1434319, 1305370];
+        $peak = [2238.9, 2238.9, 2296.6, 2304.6, 2339.2, 2404.8, 2404.8, 2404.8, 2404.8, 2404.8, 2404.8];
+        foreach ($energy as $index => $value) {
+            $billing[] = ['Year' => 2026, 'Month' => $index + 1, 'Energy' => $value, 'Peak' => $peak[$index]];
+        }
+        $this->RegisterPropertyString('Billing', json_encode($billing));
+        $this->RegisterPropertyBoolean('BillingPeakRunning', true);
+
         $this->RegisterTimer('FlushUpdate', 0, 'IPS_RequestAction($_IPS["TARGET"], "FlushUpdate", 0);');
         $this->RegisterTimer('SlowRefresh', 0, 'IPS_RequestAction($_IPS["TARGET"], "SlowRefresh", 0);');
         $this->RegisterTimer('Quarter', 0, 'IPS_RequestAction($_IPS["TARGET"], "Quarter", 0);');
@@ -174,6 +184,13 @@ class Energieverteilung extends IPSModule
             case 'SlowRefresh':
                 $this->RefreshSlowValues();
                 $this->Broadcast(false);
+                break;
+
+            case 'Bill':
+                $request = is_string($Value) ? json_decode($Value, true) : $Value;
+                if (is_array($request)) {
+                    $this->UpdateVisualizationValue(json_encode($this->BuildBill($request)));
+                }
                 break;
 
             case 'History':
@@ -637,6 +654,7 @@ class Energieverteilung extends IPSModule
                 'titlePrice' => $this->ReadPropertyString('TitlePrice'),
                 'threshold'  => $this->ReadPropertyFloat('FlowThreshold'),
                 'pricePast'  => $this->ReadPropertyInteger('PricePastHours'),
+                'hasBill'    => count($this->BillingData()) > 0,
                 'hasPrice'   => $this->ReadPropertyInteger('PriceMarketData') > 0 || $this->ReadPropertyInteger('PriceCurrent') > 0
             ],
             'grid'   => $grid,
@@ -1028,6 +1046,159 @@ class Energieverteilung extends IPSModule
             }
         }
         return $result;
+    }
+
+    // ---------------------------------------------------------------------
+    //  Abrechnung des Stromanbieters
+    // ---------------------------------------------------------------------
+
+    /** Monatswerte laut Abrechnung je Jahr: [Jahr => [Monat => ['e' => kWh, 'p' => kW]]] */
+    private function BillingData(): array
+    {
+        $list = json_decode($this->ReadPropertyString('Billing'), true);
+        $data = [];
+        foreach (is_array($list) ? $list : [] as $row) {
+            $year = (int) ($row['Year'] ?? 0);
+            $month = (int) ($row['Month'] ?? 0);
+            if ($year < 2000 || $month < 1 || $month > 12) {
+                continue;
+            }
+            $energy = (float) ($row['Energy'] ?? 0);
+            $peak = (float) ($row['Peak'] ?? 0);
+            $data[$year][$month] = ['e' => $energy > 0 ? $energy : null, 'p' => $peak > 0 ? $peak : null];
+        }
+        ksort($data);
+        return $data;
+    }
+
+    /** Höchste abgerechnete Leistung eines Jahres */
+    private function BilledYearPeak(int $year): ?float
+    {
+        $max = null;
+        foreach ($this->BillingData()[$year] ?? [] as $values) {
+            if ($values['p'] !== null && ($max === null || $values['p'] > $max)) {
+                $max = $values['p'];
+            }
+        }
+        return $max;
+    }
+
+    /**
+     * Eigene Monatsverbräuche am Netzanschluss (bzw. Summe der Trafos) aus dem Archiv.
+     * Rückgabe je Monat: ['e' => kWh, 'cov' => erfasster Anteil 0..1] oder null.
+     */
+    private function OwnMonthlyEnergy(int $archiveID, int $year): array
+    {
+        $result = array_fill(1, 12, null);
+        $parts = $this->GridParts('E')['parts'];
+        if ($archiveID === 0 || count($parts) === 0) {
+            return $result;
+        }
+        $from = mktime(0, 0, 0, 1, 1, $year);
+        $to = min(mktime(0, 0, 0, 1, 1, $year + 1), $this->Now());
+        if ($to <= $from) {
+            return $result;
+        }
+        $sum = array_fill(1, 12, 0.0);
+        $days = array_fill(1, 12, PHP_INT_MAX);
+        foreach ($parts as $part) {
+            if (!$this->IsLogged($archiveID, $part[0])) {
+                return $result;
+            }
+            $isCounter = AC_GetAggregationType($archiveID, $part[0]) === 1;
+            $values = @AC_GetAggregatedValues($archiveID, $part[0], self::AGG_DAY, $from, $to, 0);
+            $partSum = array_fill(1, 12, 0.0);
+            $partDays = array_fill(1, 12, 0);
+            foreach (is_array($values) ? $values : [] as $row) {
+                $month = (int) date('n', (int) $row['TimeStamp']);
+                $value = $isCounter ? (float) $row['Avg'] : ((float) $row['Max'] - (float) $row['Min']);
+                $partSum[$month] += $value * $part[1];
+                $partDays[$month]++;
+            }
+            for ($m = 1; $m <= 12; $m++) {
+                $sum[$m] += $partSum[$m];
+                $days[$m] = min($days[$m], $partDays[$m]);   // ein Monat zählt nur so weit, wie alle Zähler Daten haben
+            }
+        }
+        for ($m = 1; $m <= 12; $m++) {
+            $monthStart = mktime(0, 0, 0, $m, 1, $year);
+            if ($monthStart >= $to || $days[$m] === 0 || $days[$m] === PHP_INT_MAX) {
+                continue;
+            }
+            $monthEnd = min(mktime(0, 0, 0, $m + 1, 1, $year), $to);
+            $possible = max(1, (int) round(($monthEnd - $monthStart) / 86400));   // round: Monate mit Zeitumstellung haben 23/25-h-Tage
+            $result[$m] = ['e' => round($sum[$m], 1), 'cov' => round(min(1, $days[$m] / $possible), 3)];
+        }
+        return $result;
+    }
+
+    /** Höchste eigene Viertelstunde je Monat aus der Lastspitzen-Aufzeichnung */
+    private function OwnMonthlyPeaks(int $archiveID, int $year): array
+    {
+        $result = array_fill(1, 12, null);
+        $id = @$this->GetIDForIdent('Q15Last');
+        if ($id === false || !$this->IsLogged($archiveID, $id)) {
+            return $result;
+        }
+        $from = mktime(0, 0, 0, 1, 1, $year);
+        $to = min(mktime(0, 0, 0, 1, 1, $year + 1), $this->Now() + 60);
+        if ($to <= $from) {
+            return $result;
+        }
+        $values = @AC_GetLoggedValues($archiveID, $id, $from + 1, $to, 0);
+        foreach (is_array($values) ? $values : [] as $row) {
+            $value = (float) $row['Value'];
+            $start = self::QuarterStart((int) $row['TimeStamp']) - 900;
+            if ($value <= 0 || $start < $from) {
+                continue;
+            }
+            $month = (int) date('n', $start);
+            if ($result[$month] === null || $value > $result[$month]['p']) {
+                $result[$month] = ['p' => round($value, 3), 't' => $start];
+            }
+        }
+        return $result;
+    }
+
+    private function BuildBill(array $request): array
+    {
+        $data = $this->BillingData();
+        $nowYear = (int) date('Y', $this->Now());
+        $years = array_keys($data);
+        if (!in_array($nowYear, $years, true)) {
+            $years[] = $nowYear;
+        }
+        sort($years);
+        $year = (int) ($request['year'] ?? 0);
+        if (!in_array($year, $years, true)) {
+            $year = count($data) > 0 && !isset($data[$nowYear]) ? (int) max(array_keys($data)) : $nowYear;
+        }
+        $archiveID = $this->GetArchiveID();
+        $ownEnergy = $this->OwnMonthlyEnergy($archiveID, $year);
+        $ownPeak = $this->OwnMonthlyPeaks($archiveID, $year);
+        $months = [];
+        for ($m = 1; $m <= 12; $m++) {
+            $bill = $data[$year][$m] ?? ['e' => null, 'p' => null];
+            $months[] = [
+                'm'       => $m,
+                'e'       => $bill['e'],
+                'p'       => $bill['p'],
+                'own'     => $ownEnergy[$m]['e'] ?? null,
+                'ownCov'  => $ownEnergy[$m]['cov'] ?? null,
+                'ownP'    => $ownPeak[$m]['p'] ?? null,
+                'ownPT'   => $ownPeak[$m]['t'] ?? null
+            ];
+        }
+        return [
+            'type'      => 'bill',
+            'rid'       => $request['rid'] ?? null,
+            'year'      => $year,
+            'years'     => $years,
+            'running'   => $this->ReadPropertyBoolean('BillingPeakRunning'),
+            'ownSource' => $this->GridParts('E')['calc'] ? 'Summe der Trafo-Zähler' : 'Zähler Netzanschluss',
+            'limit'     => $this->ReadPropertyFloat('PeakLimit') > 0 ? $this->ReadPropertyFloat('PeakLimit') : null,
+            'months'    => $months
+        ];
     }
 
     // ---------------------------------------------------------------------
@@ -1435,6 +1606,10 @@ class Energieverteilung extends IPSModule
             return [$limit, 'Grenzwert'];
         }
         $year = $this->CurrentPeak('PeakYear', 'Y');
+        $billed = $this->BilledYearPeak((int) date('Y', $this->Now()));
+        if ($billed !== null && ($year === null || $billed >= $year)) {
+            return [$billed, 'Jahreshöchstwert (Abrechnung)'];
+        }
         return [$year, 'Jahresspitze'];
     }
 
@@ -1455,6 +1630,10 @@ class Energieverteilung extends IPSModule
         $limit = $this->ReadPropertyFloat('PeakLimit');
         if ($limit > 0) {
             $lines[] = ['label' => 'Grenzwert', 'value' => $limit, 'color' => '#dc2626'];
+        }
+        $billed = $this->BilledYearPeak((int) date('Y', $this->Now()));
+        if ($billed !== null) {
+            $lines[] = ['label' => 'Jahreshöchstwert Abrechnung', 'value' => $billed, 'color' => '#7c3aed'];
         }
         $year = $this->CurrentPeak('PeakYear', 'Y');
         if ($year !== null) {

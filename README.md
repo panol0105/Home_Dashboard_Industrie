@@ -104,6 +104,26 @@ Ein Klick auf die **mittlere Kachel** im Energiefluss (Logo bzw. Gebäude mit �
 Verläufe der Gesamtwerte. Zeiträume vor Beginn der Aufzeichnung werden aus den Archiven der Trafos summiert
 und im Diagrammkopf mit „aufgezeichnet seit …“ kenntlich gemacht.
 
+### Abrechnung des Stromanbieters
+
+Monatswerte laut Abrechnung (Stromverbrauch kWh, Leistung Höchstwert kW) werden im Formular unter
+**„Abrechnung (Stromanbieter)“** gepflegt – eine Zeile je Monat. Voreingestellt sind die Werte Januar bis November 2026.
+Ist „Höchstwert ist der laufende Jahreshöchstwert“ aktiv (Standard), markiert die Kachel die Monate, in denen eine
+neue Jahresspitze erreicht wurde (▲, steigt der Wert gegenüber dem Vormonat).
+
+Der Knopf **„Abrechnung ⤢“** in der Kopfzeile öffnet je Jahr (‹ › zum Blättern):
+
+- Kennzahlen: Jahresverbrauch, Ø je Monat, Hochrechnung Jahr, Höchstwert (mit Monat), Abweichung der eigenen Messung, eigene Jahresspitze
+- Monatsbalken Verbrauch: Abrechnung neben eigener Messung (Zähler am Netzanschluss bzw. Summe der Trafo-Zähler); Monate,
+  die nicht vollständig im Archiv liegen, werden hell dargestellt und nicht verglichen
+- Höchstwert als Stufenlinie mit neuen Jahresspitzen (rot), eigene Monatsspitzen aus der Viertelstunden-Aufzeichnung (blau), ggf. Grenzwert
+- Tabelle aller Monate mit Abweichungen und Jahressumme
+
+Ohne Grenzwert verwendet die Lastspitzen-Warnung den höchsten abgerechneten Wert des laufenden Jahres als Referenz
+(„Jahreshöchstwert (Abrechnung)“), solange die eigene Jahresspitze darunter liegt.
+Hinweis: Wird ohne Netzmessung mit der Summe der Trafo-Zähler verglichen, fehlen dort die Trafoverluste –
+die eigene Messung liegt dann systematisch etwas unter der Abrechnung.
+
 ## 6. Viertelstunden-Lastspitze
 
 Das Modul integriert die Netz-Wirkleistung (nur Bezug, Einspeisung zählt als 0) sekundengenau und schließt

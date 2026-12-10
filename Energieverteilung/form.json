@@ -299,6 +299,129 @@
         },
         {
             "type": "ExpansionPanel",
+            "caption": "Abrechnung (Stromanbieter)",
+            "items": [
+                {
+                    "type": "List",
+                    "name": "Billing",
+                    "caption": "Monatswerte laut Abrechnung – je Monat eine Zeile",
+                    "rowCount": 13,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "caption": "Jahr",
+                            "name": "Year",
+                            "width": "110px",
+                            "add": 2026,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "minimum": 2000,
+                                "maximum": 2100
+                            }
+                        },
+                        {
+                            "caption": "Monat",
+                            "name": "Month",
+                            "width": "150px",
+                            "add": 1,
+                            "edit": {
+                                "type": "Select",
+                                "options": [
+                                    {
+                                        "caption": "Januar",
+                                        "value": 1
+                                    },
+                                    {
+                                        "caption": "Februar",
+                                        "value": 2
+                                    },
+                                    {
+                                        "caption": "März",
+                                        "value": 3
+                                    },
+                                    {
+                                        "caption": "April",
+                                        "value": 4
+                                    },
+                                    {
+                                        "caption": "Mai",
+                                        "value": 5
+                                    },
+                                    {
+                                        "caption": "Juni",
+                                        "value": 6
+                                    },
+                                    {
+                                        "caption": "Juli",
+                                        "value": 7
+                                    },
+                                    {
+                                        "caption": "August",
+                                        "value": 8
+                                    },
+                                    {
+                                        "caption": "September",
+                                        "value": 9
+                                    },
+                                    {
+                                        "caption": "Oktober",
+                                        "value": 10
+                                    },
+                                    {
+                                        "caption": "November",
+                                        "value": 11
+                                    },
+                                    {
+                                        "caption": "Dezember",
+                                        "value": 12
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "caption": "Stromverbrauch (kWh)",
+                            "name": "Energy",
+                            "width": "200px",
+                            "add": 0,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "minimum": 0,
+                                "digits": 0,
+                                "suffix": " kWh"
+                            }
+                        },
+                        {
+                            "caption": "Leistung Höchstwert (kW)",
+                            "name": "Peak",
+                            "width": "auto",
+                            "add": 0,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "minimum": 0,
+                                "digits": 1,
+                                "suffix": " kW"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "BillingPeakRunning",
+                    "caption": "Höchstwert ist der laufende Jahreshöchstwert (steigt nur, wenn im Monat eine neue Jahresspitze erreicht wurde)"
+                },
+                {
+                    "type": "Label",
+                    "caption": "Anzeige über den Knopf „Abrechnung“ in der Kopfzeile der Kachel, mit Vergleich zur eigenen Messung (Zähler am Netzanschluss bzw. Summe der Trafo-Zähler und Viertelstunden-Aufzeichnung)."
+                },
+                {
+                    "type": "Label",
+                    "caption": "Ohne Grenzwert dient der höchste abgerechnete Wert des laufenden Jahres als Referenz für die Lastspitzen-Warnung."
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
             "caption": "Außentemperatur",
             "items": [
                 {
