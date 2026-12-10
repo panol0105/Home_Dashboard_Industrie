@@ -1071,6 +1071,18 @@ class Energieverteilung extends IPSModule
         return $data;
     }
 
+    /** Höchste abgerechnete Leistung eines Jahres mit dem Monat, in dem sie zuerst erreicht wurde */
+    private function BilledYearPeakInfo(int $year): ?array
+    {
+        $best = null;
+        foreach ($this->BillingData()[$year] ?? [] as $month => $values) {
+            if ($values['p'] !== null && ($best === null || $values['p'] > $best[0])) {
+                $best = [$values['p'], $month];
+            }
+        }
+        return $best;
+    }
+
     /** Höchste abgerechnete Leistung eines Jahres */
     private function BilledYearPeak(int $year): ?float
     {
@@ -1170,6 +1182,10 @@ class Energieverteilung extends IPSModule
         }
         sort($years);
         $year = (int) ($request['year'] ?? 0);
+        if ($year >= 2000 && $year <= $nowYear && !in_array($year, $years, true)) {
+            $years[] = $year;
+            sort($years);
+        }
         if (!in_array($year, $years, true)) {
             $year = count($data) > 0 && !isset($data[$nowYear]) ? (int) max(array_keys($data)) : $nowYear;
         }
@@ -1692,6 +1708,8 @@ class Energieverteilung extends IPSModule
             'month'     => $this->CurrentPeak('PeakMonth', 'Ym'),
             'monthTime' => (int) $this->GetValue('PeakMonthTime'),
             'year'      => $this->CurrentPeak('PeakYear', 'Y'),
+            'billYear'  => ($billInfo = $this->BilledYearPeakInfo((int) date('Y', $now))) !== null ? $billInfo[0] : null,
+            'billMonth' => $billInfo !== null ? $billInfo[1] : null,
             'yearTime'  => (int) $this->GetValue('PeakYearTime'),
             'ref'       => $ref,
             'refLabel'  => $refLabel,

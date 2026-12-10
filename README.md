@@ -119,6 +119,13 @@ Der Knopf **„Abrechnung ⤢“** in der Kopfzeile öffnet je Jahr (‹ › zum
 - Höchstwert als Stufenlinie mit neuen Jahresspitzen (rot), eigene Monatsspitzen aus der Viertelstunden-Aufzeichnung (blau), ggf. Grenzwert
 - Tabelle aller Monate mit Abweichungen und Jahressumme
 
+Im Bereich **Lastspitze 15 min** sind die abgerechneten Spitzen ebenfalls eingebunden:
+
+- Karte: „Spitze Jahr“ zeigt den höheren Wert aus eigener Aufzeichnung und Abrechnung (z. B. „2.404,8 kW · Abrechnung · Jun“)
+- Popup: Kennzahl „Jahreshöchstwert Abrechnung“ mit Monat; in Tag/Woche/Monat als gestrichelte Linie
+- Popup, Knopf **„Jahr“**: Höchstwert je Monat laut Abrechnung (Stufenlinie, neue Jahresspitzen rot) und höchste eigene
+  Viertelstunde je Monat (blau) mit Tabelle; ‹ › blättert durch die Jahre
+
 Ohne Grenzwert verwendet die Lastspitzen-Warnung den höchsten abgerechneten Wert des laufenden Jahres als Referenz
 („Jahreshöchstwert (Abrechnung)“), solange die eigene Jahresspitze darunter liegt.
 Hinweis: Wird ohne Netzmessung mit der Summe der Trafo-Zähler verglichen, fehlen dort die Trafoverluste –
