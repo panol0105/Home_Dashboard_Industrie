@@ -406,9 +406,27 @@
                     ]
                 },
                 {
-                    "type": "CheckBox",
-                    "name": "BillingPeakRunning",
-                    "caption": "Höchstwert ist der laufende Jahreshöchstwert (steigt nur, wenn im Monat eine neue Jahresspitze erreicht wurde)"
+                    "type": "Select",
+                    "name": "BillingPeakMode",
+                    "caption": "Leistung Höchstwert in der Abrechnung",
+                    "options": [
+                        {
+                            "caption": "Automatisch je Jahr erkennen",
+                            "value": "auto"
+                        },
+                        {
+                            "caption": "Laufender Jahreshöchstwert (steigt nur)",
+                            "value": "running"
+                        },
+                        {
+                            "caption": "Höchstwert des jeweiligen Monats",
+                            "value": "monthly"
+                        }
+                    ]
+                },
+                {
+                    "type": "Label",
+                    "caption": "Automatisch: Ein Jahr gilt als laufender Jahreshöchstwert, wenn die Werte nie sinken und sich wiederholen (z. B. 2026), sonst als Monatshöchstwerte (z. B. 2020–2025)."
                 },
                 {
                     "type": "CheckBox",
@@ -576,6 +594,12 @@
         }
     ],
     "actions": [
+        {
+            "type": "Button",
+            "caption": "Mitgelieferte Abrechnungswerte 2020–2025 übernehmen",
+            "confirm": "Fehlende Monate 2020–2025 aus der mitgelieferten Datei ergänzen? Vorhandene Einträge bleiben unverändert.",
+            "onClick": "IPS_RequestAction($id, 'ImportBundled', 0);"
+        },
         {
             "type": "Button",
             "caption": "Kachel jetzt aktualisieren",

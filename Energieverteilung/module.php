@@ -86,8 +86,10 @@ class Energieverteilung extends IPSModule
         foreach ($energy as $index => $value) {
             $billing[] = ['Year' => 2026, 'Month' => $index + 1, 'Energy' => $value, 'Peak' => $peak[$index]];
         }
+        $billing = array_merge(self::ReadBillingText((string) @file_get_contents(__DIR__ . '/abrechnung_2020-2025.csv')), $billing);
         $this->RegisterPropertyString('Billing', json_encode($billing));
-        $this->RegisterPropertyBoolean('BillingPeakRunning', true);
+        // Höchstwert: auto = je Jahr erkennen, running = laufender Jahreshöchstwert, monthly = Monatshöchstwert
+        $this->RegisterPropertyString('BillingPeakMode', 'auto');
         $this->RegisterPropertyBoolean('BillingEditable', true);
 
         $this->RegisterAttributeString('PeakPrevYear', '');
@@ -194,6 +196,10 @@ class Energieverteilung extends IPSModule
                 if (is_array($request)) {
                     $this->UpdateVisualizationValue(json_encode($this->BuildBill($request)));
                 }
+                break;
+
+            case 'ImportBundled':
+                echo $this->ImportBilling((string) @file_get_contents(__DIR__ . '/abrechnung_2020-2025.csv'), false);
                 break;
 
             case 'BillSave':
@@ -978,7 +984,7 @@ class Energieverteilung extends IPSModule
             $response['error'] = 'Keine Variablen konfiguriert.';
         }
         if ($key === 'peak') {
-            $response['lines'] = $this->PeakReferenceLines();
+            $response['lines'] = $this->PeakReferenceLines($from, $range);
         }
         return $response;
     }
@@ -1100,6 +1106,117 @@ class Energieverteilung extends IPSModule
         }
         ksort($data);
         return $data;
+    }
+
+    /**
+     * Laufender Jahreshöchstwert (steigt nur) oder Monatshöchstwert?
+     * Automatisch: laufend, wenn die Werte des Jahres nie sinken und mindestens einer wiederholt wird.
+     */
+    private function BillingRunning(array $months): bool
+    {
+        $mode = $this->ReadPropertyString('BillingPeakMode');
+        if ($mode === 'running' || $mode === 'monthly') {
+            return $mode === 'running';
+        }
+        ksort($months);
+        $previous = null;
+        $repeat = false;
+        $count = 0;
+        foreach ($months as $values) {
+            if ($values['p'] === null) {
+                continue;
+            }
+            $count++;
+            if ($previous !== null) {
+                if ($values['p'] < $previous) {
+                    return false;
+                }
+                $repeat = $repeat || abs($values['p'] - $previous) < 0.001;
+            }
+            $previous = $values['p'];
+        }
+        return $count <= 1 || $repeat;
+    }
+
+    /**
+     * Monatswerte aus Text einlesen: je Zeile „Jahr;Monat;Verbrauch;Höchstwert“
+     * (Trennzeichen ; , oder Tab, Zahlen auch im deutschen Format, z. B. 1.305.370 und 2.404,8)
+     */
+    private static function ReadBillingText(string $text): array
+    {
+        $rows = [];
+        foreach (preg_split('/\r\n|\r|\n/', $text) as $line) {
+            $line = trim($line);
+            if ($line === '' || !preg_match('/^\d{4}/', $line)) {
+                continue;
+            }
+            $fields = preg_split('/\t|;/', $line);
+            if (count($fields) < 3) {
+                $fields = explode(',', $line);
+            }
+            if (count($fields) < 3) {
+                continue;
+            }
+            $number = function ($text)
+            {
+                $text = trim(str_replace(['kWh', 'kW', ' '], '', (string) $text));
+                if ($text === '') {
+                    return 0.0;
+                }
+                if (strpos($text, ',') !== false) {
+                    $text = str_replace(['.', ','], ['', '.'], $text);
+                } elseif (substr_count($text, '.') > 1 || preg_match('/^\d{1,3}\.\d{3}$/', $text)) {
+                    $text = str_replace('.', '', $text);
+                }
+                return is_numeric($text) ? (float) $text : 0.0;
+            };
+            $year = (int) $fields[0];
+            $month = (int) $fields[1];
+            if ($year < 2000 || $year > 2100 || $month < 1 || $month > 12) {
+                continue;
+            }
+            $rows[] = ['Year' => $year, 'Month' => $month, 'Energy' => $number($fields[2]), 'Peak' => $number($fields[3] ?? '')];
+        }
+        return $rows;
+    }
+
+    /**
+     * Abrechnungswerte importieren (EFV_ImportBilling). $Data: Text wie in ReadBillingText oder JSON-Liste
+     * mit Year/Month/Energy/Peak. $Overwrite = false ergänzt nur fehlende Monate.
+     */
+    public function ImportBilling(string $Data, bool $Overwrite = true): string
+    {
+        $rows = json_decode($Data, true);
+        if (!is_array($rows)) {
+            $rows = self::ReadBillingText($Data);
+        }
+        if (count($rows) === 0) {
+            return 'Keine gültigen Zeilen gefunden.';
+        }
+        $list = json_decode($this->ReadPropertyString('Billing'), true);
+        $byKey = [];
+        foreach (is_array($list) ? $list : [] as $row) {
+            $byKey[sprintf('%04d-%02d', (int) $row['Year'], (int) $row['Month'])] = $row;
+        }
+        $added = 0;
+        $changed = 0;
+        foreach ($rows as $row) {
+            $key = sprintf('%04d-%02d', (int) $row['Year'], (int) $row['Month']);
+            $new = ['Year' => (int) $row['Year'], 'Month' => (int) $row['Month'], 'Energy' => (float) ($row['Energy'] ?? 0), 'Peak' => (float) ($row['Peak'] ?? 0)];
+            if (!isset($byKey[$key])) {
+                $byKey[$key] = $new;
+                $added++;
+            } elseif ($Overwrite && $byKey[$key] != $new) {
+                $byKey[$key] = $new;
+                $changed++;
+            }
+        }
+        ksort($byKey);
+        if ($added + $changed > 0) {
+            IPS_SetProperty($this->InstanceID, 'Billing', json_encode(array_values($byKey)));
+            IPS_ApplyChanges($this->InstanceID);
+        }
+        return sprintf('%d Monate ergänzt, %d geändert, %d übersprungen.', $added, $changed, count($rows) - $added - $changed);
     }
 
     /** Höchste abgerechnete Leistung eines Jahres mit dem Monat, in dem sie zuerst erreicht wurde */
@@ -1294,7 +1411,7 @@ class Energieverteilung extends IPSModule
             'rid'       => $request['rid'] ?? null,
             'year'      => $year,
             'years'     => $years,
-            'running'   => $this->ReadPropertyBoolean('BillingPeakRunning'),
+            'running'   => $this->BillingRunning($data[$year] ?? []),
             'ownSource' => $this->GridParts('E')['calc'] ? 'Summe der Trafo-Zähler' : 'Zähler Netzanschluss',
             'limit'     => $this->ReadPropertyFloat('PeakLimit') > 0 ? $this->ReadPropertyFloat('PeakLimit') : null,
             'months'    => $months
@@ -1775,26 +1892,54 @@ class Energieverteilung extends IPSModule
         return round($value, 3);
     }
 
-    private function PeakReferenceLines(): array
+    /**
+     * Referenzlinien für die Diagramme der Lastspitze, passend zum angezeigten Zeitraum:
+     * Grenzwert, Monatshöchstwert laut Abrechnung (Tag/Woche/Monat), Jahreshöchstwert laut Abrechnung,
+     * im laufenden Jahr außerdem Vorjahresspitze und eigene Jahresspitze.
+     */
+    private function PeakReferenceLines(int $from, string $range): array
     {
+        $months = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
         $lines = [];
         $limit = $this->ReadPropertyFloat('PeakLimit');
         if ($limit > 0) {
             $lines[] = ['label' => 'Grenzwert', 'value' => $limit, 'color' => '#dc2626'];
         }
-        $billed = $this->BilledYearPeak((int) date('Y', $this->Now()));
-        if ($billed !== null) {
-            $lines[] = ['label' => 'Jahreshöchstwert Abrechnung', 'value' => $billed, 'color' => '#7c3aed'];
+        $year = (int) date('Y', $from);
+        $month = (int) date('n', $from);
+        $data = $this->BillingData();
+        $running = $this->BillingRunning($data[$year] ?? []);
+        $monthPeak = $data[$year][$month]['p'] ?? null;
+        if ($range !== 'year' && $monthPeak !== null) {
+            $lines[] = ['label' => ($running ? 'Höchstwert bis ' : 'Monatshöchstwert ') . $months[$month - 1] . ' ' . $year . ' (Abrechnung)', 'value' => $monthPeak, 'color' => '#0891b2'];
         }
-        $previous = $this->PreviousYearPeak();
-        if ($previous !== null) {
-            $lines[] = ['label' => $previous[1], 'value' => $previous[0], 'color' => '#64748b'];
+        $billed = $this->BilledYearPeak($year);
+        if ($billed !== null && ($monthPeak === null || abs($billed - $monthPeak) > 0.001 || $range === 'year')) {
+            $lines[] = ['label' => 'Jahreshöchstwert ' . $year . ' (Abrechnung)', 'value' => $billed, 'color' => '#7c3aed'];
         }
-        $year = $this->CurrentPeak('PeakYear', 'Y');
-        if ($year !== null) {
-            $lines[] = ['label' => 'Jahresspitze', 'value' => $year, 'color' => '#d97706'];
+        if ($year === (int) date('Y', $this->Now())) {
+            $previous = $this->PreviousYearPeak();
+            if ($previous !== null) {
+                $lines[] = ['label' => $previous[1], 'value' => $previous[0], 'color' => '#64748b'];
+            }
+            $own = $this->CurrentPeak('PeakYear', 'Y');
+            if ($own !== null) {
+                $lines[] = ['label' => 'Jahresspitze', 'value' => $own, 'color' => '#d97706'];
+            }
         }
         return $lines;
+    }
+
+    /** Abgerechneter Monatshöchstwert des laufenden Monats (nur wenn das Jahr Monatswerte enthält) */
+    private function BilledCurrentMonthPeak(): ?float
+    {
+        $now = $this->Now();
+        $data = $this->BillingData();
+        $year = (int) date('Y', $now);
+        if (!isset($data[$year]) || $this->BillingRunning($data[$year])) {
+            return null;
+        }
+        return $data[$year][(int) date('n', $now)]['p'] ?? null;
     }
 
     private function GetPeakState(): ?array
@@ -1849,6 +1994,7 @@ class Energieverteilung extends IPSModule
             'year'      => $this->CurrentPeak('PeakYear', 'Y'),
             'billYear'  => ($billInfo = $this->BilledYearPeakInfo((int) date('Y', $now))) !== null ? $billInfo[0] : null,
             'billMonth' => $billInfo !== null ? $billInfo[1] : null,
+            'billMonthPeak' => $this->BilledCurrentMonthPeak(),
             'yearTime'  => (int) $this->GetValue('PeakYearTime'),
             'ref'       => $ref,
             'refLabel'  => $refLabel,

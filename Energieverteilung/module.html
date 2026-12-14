@@ -320,7 +320,7 @@ body { overflow: auto; }
         Q:  { name: 'Viertelstunde',  farbe: BLAU,    base: 'W' }
     };
     var RANGES = [['day', 'Tag'], ['week', 'Woche'], ['month', 'Monat']];
-    function rangesFor(key) { return key === 'peak' ? RANGES.concat([['year', 'Jahr']]) : RANGES; }
+    function rangesFor(key) { return key === 'peak' || key === 'total' ? RANGES.concat([['year', 'Jahr']]) : RANGES; }
     var CLIENT = Math.random().toString(36).slice(2, 8);
 
     var S = { cfg: {}, grid: null, trafos: [], temp: {}, peak: null, pc: null, price: { items: [], current: null }, priceVer: 0,
@@ -785,6 +785,11 @@ body { overflow: auto; }
 
     // Spitze des Jahres: eigene Aufzeichnung oder Abrechnung, je nachdem welcher Wert höher ist
     function refKurz(l) { return /Vorjahr/.test(l || '') ? 'Vorjahr' : (/Abrechnung/.test(l || '') ? 'Abrechnung' : (l || '')); }
+    function monatsSpitze(p, tagZeit) {
+        var eigen = isNum(p.month), abr = isNum(p.billMonthPeak);
+        if (abr && (!eigen || p.billMonthPeak >= p.month)) { return ['Spitze Monat', p.billMonthPeak, 'Abrechnung · ' + MON_KURZ[D(nowSec()).getUTCMonth()], true]; }
+        return ['Spitze Monat', p.month, eigen ? tagZeit(p.monthTime) : ''];
+    }
     function jahresSpitze(p, tagZeit) {
         var eigen = isNum(p.year), abr = isNum(p.billYear);
         if (abr && (!eigen || p.billYear >= p.year)) { return ['Spitze Jahr', p.billYear, 'Abrechnung · ' + MON_KURZ[(p.billMonth || 1) - 1], true]; }
@@ -827,7 +832,7 @@ body { overflow: auto; }
         setText(peak.tdS, isNum(p.today) ? uhr(D(p.todayTime)) : '');
         var tagZeit = function (t) { var d = D(t); return datum(d) + ' ' + uhr(d); };
         [['Letzte 15 min', p.last, isNum(p.lastTime) && isNum(p.last) ? intervall(p.lastTime) : ''],
-         ['Spitze Monat', p.month, isNum(p.month) ? tagZeit(p.monthTime) : ''],
+         monatsSpitze(p, tagZeit),
          jahresSpitze(p, tagZeit)].forEach(function (z, i) {
             var f = peak.paare[i];
             setText(f.l, z[0]);
@@ -1035,7 +1040,8 @@ body { overflow: auto; }
             add('avg', 'Bisher Ø', lst(r.avg, 'W'), 'noch ' + r.rest);
             add('last', 'Letzte Viertelstunde', lst(d.last, 'W'), isNum(d.lastTime) && isNum(d.last) ? intervall(d.lastTime) : '');
             add('today', 'Spitze heute', lst(d.today, 'W'), isNum(d.today) ? intervall(d.todayTime) : 'noch keine');
-            add('month', 'Spitze Monat', lst(d.month, 'W'), isNum(d.month) ? tz(d.monthTime) : 'noch keine');
+            add('month', 'Spitze Monat (eigene Messung)', lst(d.month, 'W'), isNum(d.month) ? tz(d.monthTime) : 'noch keine');
+            if (isNum(d.billMonthPeak)) { add('billM', 'Monatshöchstwert Abrechnung', kW1(d.billMonthPeak), MON[D(nowSec()).getUTCMonth()], false, '#0891b2'); }
             add('year', 'Spitze Jahr (eigene Messung)', lst(d.year, 'W'), isNum(d.year) ? tz(d.yearTime) : 'noch keine');
             if (isNum(d.billYear)) {
                 add('bill', 'Jahreshöchstwert Abrechnung', kW1(d.billYear), 'erreicht im ' + MON[(d.billMonth || 1) - 1] + (refAbr ? ' · Warnreferenz' : ''),
@@ -1115,7 +1121,8 @@ body { overflow: auto; }
         var h = rangesFor(POP.key).map(function (r) { return '<button data-range="' + r[0] + '"' + (r[0] === POP.range ? ' class="on"' : '') + '>' + r[1] + '</button>'; }).join('');
         h += '<span class="sep"></span><button class="nav" data-nav="-1" title="Zurück">‹</button><b>' + zeitraumText(POP.range, POP.offset, from, to) + '</b>'
             + '<button class="nav" data-nav="1" title="Vor"' + (POP.offset >= 0 ? ' disabled' : '') + '>›</button>';
-        var info = POP.key === 'peak'
+        var info = POP.range === 'year' && POP.key === 'total' ? 'Monatsverbrauch laut Abrechnung und eigene Messung'
+            : POP.key === 'peak'
             ? (POP.range === 'day' ? 'jede Viertelstunde' : (POP.range === 'year' ? 'höchste Viertelstunde je Monat und Höchstwert laut Abrechnung' : 'höchste Viertelstunde je Tag'))
             : (POP.range === 'day' ? 'Leistung als 5-Minuten-Werte, Arbeit je Stunde' : 'Leistung als Stundenwerte, Arbeit je Tag');
         h += '<em>Daten aus dem Symcon-Archiv · ' + info + '</em>';
@@ -1137,7 +1144,7 @@ body { overflow: auto; }
 
     function fordereVerlauf() {
         if (POP.key === 'bill') { fordereBill(); return; }
-        if (POP.key === 'peak' && POP.range === 'year') { forderePeakJahr(); return; }
+        if ((POP.key === 'peak' || POP.key === 'total') && POP.range === 'year') { forderePeakJahr(); return; }
         var z = zeitraum(POP.range, POP.offset);
         zeichneRange(z[0], z[1]);
         POP.rid = CLIENT + '-' + Date.now();
@@ -1180,6 +1187,7 @@ body { overflow: auto; }
     function aufBill(m) {
         if (!POP.open || m.rid !== POP.rid) { return; }
         if (POP.key === 'peak') { POP.data = m; zeichnePeakJahr(); return; }
+        if (POP.key === 'total') { POP.data = m; zeichneGesamtJahr(); return; }
         if (POP.key !== 'bill') { return; }
         POP.data = m;
         POP.year = m.year;
@@ -1257,6 +1265,45 @@ body { overflow: auto; }
         box.innerHTML = html;
         POP.charts = [];
         monatsDiagramm(box.querySelector('[data-bill="p"]'), m, a, 'p', box.clientWidth < 500 ? 190 : 240);
+    }
+
+    function zeichneGesamtJahr() {
+        var m = POP.data, box = $('pop-charts');
+        if (!m || m.type !== 'bill') { return; }
+        var a = billAuswertung(m);
+        var hat = m.months.some(function (x) { return isNum(x.e) || isNum(x.own); });
+        if (!hat) { box.innerHTML = '<div class="kc-na" style="margin-top:16px">Für ' + m.year + ' gibt es weder Abrechnungswerte noch eigene Zählerwerte.</div>'; return; }
+        var ownSum = 0, nOwn = 0;
+        m.months.forEach(function (x) { if (isNum(x.own)) { ownSum += x.own; nOwn++; } });
+        var html = '<div class="kc-psec">Stromverbrauch je Monat <span>MWh · Gebäude gesamt</span><div class="mm">'
+            + (a.n ? '<b style="color:' + TUERKIS + '">Abrechnung ' + txt(kWh(a.summe)) + '</b>' : '')
+            + (nOwn ? '<b style="color:' + BLAU + '">eigene Messung ' + txt(kWh(ownSum)) + '</b>' : '')
+            + (a.abw !== null ? '<b style="color:' + abwFarbe(a.abw) + '">Abweichung ' + abwText(a.abw) + '</b>' : '') + '</div></div>'
+            + '<div class="kc-plegend"><span><i style="background:' + TUERKIS + '"></i>Abrechnung</span><span><i style="background:' + BLAU + '"></i>eigene Messung (' + esc(m.ownSource || '') + ')</span>'
+            + '<span><i style="background:' + BLAU + ';opacity:.3"></i>eigene Messung unvollständig</span></div>'
+            + '<div class="kc-chart" data-bill="e"></div>'
+            + '<div class="kc-psec">Monatswerte <span>Abweichung = eigene Messung gegenüber Abrechnung (nur vollständig gemessene Monate)</span></div>'
+            + '<div class="kc-tabwrap">' + gesamtTabelle(m, a) + '</div>';
+        box.innerHTML = html;
+        POP.charts = [];
+        monatsDiagramm(box.querySelector('[data-bill="e"]'), m, a, 'e', box.clientWidth < 500 ? 200 : 250);
+    }
+
+    function gesamtTabelle(m, a) {
+        var td = function (inhalt, klasse, stil) { return '<td' + (klasse ? ' class="' + klasse + '"' : '') + (stil ? ' style="' + stil + '"' : '') + '>' + inhalt + '</td>'; };
+        var h = '<table class="kc-tab"><thead><tr><th>Monat</th><th>Verbrauch Abrechnung</th><th>eigene Messung</th><th>Abw.</th></tr></thead><tbody>';
+        var ownSum = 0;
+        m.months.forEach(function (x) {
+            var voll = isNum(x.own) && (x.ownCov || 0) >= VOLL;
+            var abw = voll && isNum(x.e) ? (x.own - x.e) / x.e : null;
+            if (isNum(x.own)) { ownSum += x.own; }
+            h += '<tr>' + td(MON[x.m - 1]) + td(isNum(x.e) ? txt(kWh(x.e)) : '–', isNum(x.e) ? '' : 'leer')
+                + td(isNum(x.own) ? txt(kWh(x.own)) + (voll ? '' : ' (' + nf((x.ownCov || 0) * 100, 0) + ' %)') : '–', isNum(x.own) ? (voll ? '' : 'teil') : 'leer')
+                + td(abwText(abw), abw === null ? 'leer' : '', abw === null ? '' : 'color:' + abwFarbe(abw)) + '</tr>';
+        });
+        h += '</tbody><tfoot><tr>' + td(String(m.year)) + td(a.n ? txt(kWh(a.summe)) : '–') + td(ownSum ? txt(kWh(ownSum)) : '–')
+            + td(abwText(a.abw), '', a.abw === null ? '' : 'color:' + abwFarbe(a.abw)) + '</tr></tfoot></table>';
+        return h;
     }
 
     function peakTabelle(m, a) {
@@ -1486,7 +1533,8 @@ body { overflow: auto; }
             m.months.forEach(function (x, i) {
                 if (!isNum(x.p)) { vorher = null; return; }
                 var y = Y(x.p).toFixed(1), x0 = (L + i * slot).toFixed(1), x1 = (L + (i + 1) * slot).toFixed(1);
-                pfad += (vorher === null ? 'M' + x0 + ',' + y : 'L' + x0 + ',' + y) + 'L' + x1 + ',' + y;
+                if (m.running) { pfad += (vorher === null ? 'M' + x0 + ',' + y : 'L' + x0 + ',' + y) + 'L' + x1 + ',' + y; }
+                else { pfad += (vorher === null ? 'M' : 'L') + X(i).toFixed(1) + ',' + y; }
                 vorher = x.p;
             });
             if (pfad) { h += '<path d="' + pfad + '" fill="none" stroke="' + LILA + '" stroke-width="2.5" stroke-linejoin="round"/>'; }
@@ -1747,7 +1795,7 @@ body { overflow: auto; }
         rsT = setTimeout(function () {
             if (!POP.open || !POP.data || POP.data.error) { return; }
             if (POP.key === 'bill') { zeichneBill(); }
-            else if (POP.data.type === 'bill') { zeichnePeakJahr(); }
+            else if (POP.data.type === 'bill') { if (POP.key === 'total') { zeichneGesamtJahr(); } else { zeichnePeakJahr(); } }
             else { zeichneVerlauf(); }
         }, 150);
     }

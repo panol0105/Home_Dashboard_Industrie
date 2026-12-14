@@ -107,9 +107,23 @@ und im Diagrammkopf mit „aufgezeichnet seit …“ kenntlich gemacht.
 ### Abrechnung des Stromanbieters
 
 Monatswerte laut Abrechnung (Stromverbrauch kWh, Leistung Höchstwert kW) werden im Formular unter
-**„Abrechnung (Stromanbieter)“** gepflegt – eine Zeile je Monat. Voreingestellt sind die Werte Januar bis November 2026.
-Ist „Höchstwert ist der laufende Jahreshöchstwert“ aktiv (Standard), markiert die Kachel die Monate, in denen eine
-neue Jahresspitze erreicht wurde (▲, steigt der Wert gegenüber dem Vormonat).
+**„Abrechnung (Stromanbieter)“** gepflegt – eine Zeile je Monat. Mitgeliefert sind die Werte 2020–2025
+(`abrechnung_2020-2025.csv`) und Januar bis November 2026. In eine bestehende Instanz übernimmt der Knopf
+**„Mitgelieferte Abrechnungswerte 2020–2025 übernehmen“** die fehlenden Monate (vorhandene bleiben unverändert).
+Weitere Werte lassen sich per Skript importieren: `EFV_ImportBilling($id, "2027;1;1.234.567;2.100,5\n…", true);`
+(je Zeile Jahr;Monat;Verbrauch;Höchstwert, Trennzeichen ; oder Tab; letzter Parameter: vorhandene Monate überschreiben).
+
+**Art des Höchstwerts:** „Automatisch je Jahr“ (Standard) erkennt, ob ein Jahr den laufenden Jahreshöchstwert
+(Werte sinken nie, z. B. 2026) oder Monatshöchstwerte enthält (z. B. 2020–2025). Monate mit neuer Jahresspitze bzw.
+der höchste Monat werden rot markiert (▲).
+
+**Monatswerte in der Kachel:**
+
+- Gesamt (mittlere Kachel) → **Jahr**: Monatsverbrauch laut Abrechnung neben der eigenen Messung, mit Tabelle; ‹ › durch alle Jahre
+- Lastspitze 15 min → **Jahr**: Höchstwert je Monat laut Abrechnung (Monatswerte als Linie, laufender Höchstwert als Stufe)
+- Lastspitze 15 min → **Tag/Woche/Monat**: Linie „Monatshöchstwert … (Abrechnung)“ für den angezeigten Monat;
+  die Referenzlinien richten sich nach dem angezeigten Zeitraum
+- Karte „Lastspitze 15 min“: „Spitze Monat“ berücksichtigt einen eingetragenen Monatshöchstwert des laufenden Monats
 
 **Eintragen direkt in der Kachel:** Im Popup „Abrechnung“ gibt es über der Tabelle den Bereich zum Eintragen:
 Monat wählen (vorgeschlagen wird der erste Monat ohne Wert), Stromverbrauch und Leistung Höchstwert eingeben
